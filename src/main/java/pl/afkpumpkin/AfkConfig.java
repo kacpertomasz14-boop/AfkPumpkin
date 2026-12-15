@@ -15,11 +15,11 @@ import com.google.gson.GsonBuilder;
 
 import net.fabricmc.loader.api.FabricLoader;
 
-/** Konfiguracja zapisywana w config/afkpumpkin.json. */
+/** Konfiguracja moda AfkPumpkin. */
 public final class AfkConfig {
-    private static final Gson GSON = new GsonBuilder()
-            .setPrettyPrinting()
-            .create();
+
+    private static final Gson GSON =
+            new GsonBuilder().setPrettyPrinting().create();
 
     private static AfkConfig instance;
 
@@ -48,13 +48,10 @@ public final class AfkConfig {
     public int scanFrequency = 10;
     public int collectionLimit = 64;
 
-    // Farma
+    // Farma i naprawa
     public boolean detectNewPumpkins = true;
-
-    // Naprawa
     public boolean autoRepair = false;
 
-    // Dane tylko na czas sesji.
     private transient Map<String, AreaData> transientAreas = new HashMap<>();
     public transient Stats session = new Stats();
     public transient long activeTicks;
@@ -69,8 +66,7 @@ public final class AfkConfig {
 
     private static Path path() {
         return FabricLoader.getInstance()
-                .getConfigDir()
-                .resolve("afkpumpkin.json");
+                .getConfigDir().resolve("afkpumpkin.json");
     }
 
     private static AfkConfig load() {
@@ -82,7 +78,7 @@ public final class AfkConfig {
                 cfg = GSON.fromJson(r, AfkConfig.class);
             } catch (Exception e) {
                 AfkPumpkinMod.LOGGER.warn(
-                        "Nie udało się wczytać konfiguracji, używam domyślnej", e);
+                        "Nie udało się wczytać konfiguracji", e);
             }
         }
 
@@ -160,8 +156,7 @@ public final class AfkConfig {
 
     public AreaData getArea(String key) {
         return isEnabled(Feature.REMEMBER_AREA)
-                ? areas.get(key)
-                : transientAreas.get(key);
+                ? areas.get(key) : transientAreas.get(key);
     }
 
     public void setArea(String key, AreaData area) {
