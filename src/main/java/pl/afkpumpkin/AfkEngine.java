@@ -46,7 +46,7 @@ public final class AfkEngine {
     }
 
     private enum Stat {
-        MINED, PLACED, COLLECTED
+        MINED, CARVED, PLACED, COLLECTED
     }
 
     private record Target(Kind kind, BlockPos pos, double score) {}
@@ -78,7 +78,6 @@ public final class AfkEngine {
     private boolean pendingOpenGui;
     private boolean wasEnabled;
 
-    // Kamera
     private boolean cameraOwned;
     private float savedYaw;
     private float savedPitch;
@@ -126,7 +125,8 @@ public final class AfkEngine {
         wasEnabled = true;
 
         if (mc.screen != null) {
-            releaseKeys(mc);
+            stopWalking(mc);
+            stopMining(mc);
             return;
         }
 
@@ -243,13 +243,15 @@ public final class AfkEngine {
         String key = worldKey(mc, level);
         BlockPos b = p.blockPosition();
 
+        int safeRadius = Mth.clamp(radius, 1, 128);
+
         AreaData area = new AreaData(
-                b.getX() - radius,
+                b.getX() - safeRadius,
                 b.getY() - 3,
-                b.getZ() - radius,
-                b.getX() + radius,
+                b.getZ() - safeRadius,
+                b.getX() + safeRadius,
                 b.getY() + 3,
-                b.getZ() + radius
+                b.getZ() + safeRadius
         );
 
         FarmDetector.collectSlots(level, area);
@@ -573,16 +575,16 @@ public final class AfkEngine {
 
         if (now != miningBlock) {
 
-            if (miningBlock == Blocks.PUMPKIN
-                    || miningBlock == Blocks.CARVED_PUMPKIN) {
-
+            if (miningBlock == Blocks.PUMPKIN) {
                 bump(cfg, Stat.MINED);
+            } else if (miningBlock == Blocks.CARVED_PUMPKIN) {
+                bump(cfg, Stat.CARVED);
+            }
 
-                AreaData area = cfg.getArea(currentKey);
+            AreaData area = cfg.getArea(currentKey);
 
-                if (area != null && area.addSlot(miningPos)) {
-                    cfg.dirty = true;
-                }
+            if (area != null && area.addSlot(miningPos)) {
+                cfg.dirty = true;
             }
 
             miningPos = null;
@@ -934,8 +936,10 @@ public final class AfkEngine {
             int gained = Math.max(0, pumpkins - lastPumpkins)
                     + Math.max(0, carved - lastCarved);
 
-            for (int i = 0; i < gained; i++) {
-                bump(cfg, Stat.COLLECTED);
+            if (gained > 0) {
+                for (int i = 0; i < gained; i++) {
+                    bump(cfg, Stat.COLLECTED);
+                }
             }
         }
 
@@ -952,6 +956,10 @@ public final class AfkEngine {
             case MINED -> {
                 cfg.session.mined++;
                 cfg.total.mined++;
+            }
+            case CARVED -> {
+                cfg.session.carved++;
+                cfg.total.carved++;
             }
             case PLACED -> {
                 cfg.session.placed++;
