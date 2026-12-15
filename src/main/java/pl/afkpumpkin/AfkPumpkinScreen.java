@@ -30,8 +30,14 @@ public class AfkPumpkinScreen extends Screen {
     private double scrollOffset = 0.0;
     private boolean draggingScrollbar = false;
 
+    // Konstruktor bezargumentowy – wymagany przez AfkEngine i AfkPumpkinMod
+    public AfkPumpkinScreen() {
+        this(null);
+    }
+
+    // Konstruktor z poprzednim ekranem
     public AfkPumpkinScreen(Screen parent) {
-        super(Component.literal("AFK Pumpkin — Panel sterowania"));
+        super(Component.literal("AFK Pumpkin - Panel sterowania"));
         this.parent = parent;
         loadEntries();
     }
@@ -133,7 +139,7 @@ public class AfkPumpkinScreen extends Screen {
                 0x99000000
         );
 
-        // Ramka panelu
+        // Ramka
         graphics.fill(
                 panelX - 2,
                 panelY - 2,
@@ -174,7 +180,7 @@ public class AfkPumpkinScreen extends Screen {
                 0xFFF5F7FA
         );
 
-        // Licznik aktywnych funkcji
+        // Licznik funkcji
         String activeText =
                 countEnabled() + "/" + entries.size() + " aktywne";
 
@@ -199,7 +205,7 @@ public class AfkPumpkinScreen extends Screen {
                 0xFFFFA94D
         );
 
-        // Lista funkcji
+        // Lista
         int listLeft = panelX + 10;
         int listRight = panelX + PANEL_WIDTH - 20;
 
@@ -239,7 +245,7 @@ public class AfkPumpkinScreen extends Screen {
 
         graphics.disableScissor();
 
-        // Pasek przewijania
+        // Suwak
         drawScrollbar(
                 graphics,
                 panelX + PANEL_WIDTH - 13,
@@ -290,7 +296,6 @@ public class AfkPumpkinScreen extends Screen {
                 accentColor
         );
 
-        // Nazwa
         graphics.drawString(
                 font,
                 Component.literal(entry.name),
@@ -299,7 +304,6 @@ public class AfkPumpkinScreen extends Screen {
                 0xFFFFFFFF
         );
 
-        // Opis
         graphics.drawString(
                 font,
                 Component.literal(entry.description),
@@ -422,14 +426,12 @@ public class AfkPumpkinScreen extends Screen {
             int y
     ) {
 
-        // Ogonek
         graphics.fill(
                 x + 6, y - 3,
                 x + 10, y + 1,
                 0xFF4CAF50
         );
 
-        // Dynia
         graphics.fill(
                 x, y + 1,
                 x + 16, y + 15,
@@ -496,7 +498,6 @@ public class AfkPumpkinScreen extends Screen {
 
             int trackX = panelX + PANEL_WIDTH - 13;
             int trackHeight = listBottom - listTop;
-
             int maxScroll = getMaxScroll();
 
             if (maxScroll > 0) {
@@ -512,7 +513,6 @@ public class AfkPumpkinScreen extends Screen {
                                 * (trackHeight - thumbHeight)
                 );
 
-                // Przeciagniecie suwaka
                 if (mouseX >= trackX - 2
                         && mouseX <= trackX + 7
                         && mouseY >= thumbTop
@@ -522,7 +522,6 @@ public class AfkPumpkinScreen extends Screen {
                     return true;
                 }
 
-                // Klikniecie na tor suwaka
                 if (mouseX >= trackX - 2
                         && mouseX <= trackX + 7
                         && mouseY >= listTop
@@ -541,7 +540,6 @@ public class AfkPumpkinScreen extends Screen {
                 }
             }
 
-            // Przelaczanie funkcji
             int listLeft = panelX + 10;
             int listRight = panelX + PANEL_WIDTH - 20;
 
@@ -628,10 +626,12 @@ public class AfkPumpkinScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent key) {
 
-        if (key.key() == GLFW.GLFW_KEY_ESCAPE
-                && minecraft != null) {
+        if (key.key() == GLFW.GLFW_KEY_ESCAPE) {
 
-            minecraft.setScreen(parent);
+            if (minecraft != null) {
+                minecraft.setScreen(parent);
+            }
+
             return true;
         }
 
