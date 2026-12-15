@@ -27,7 +27,12 @@ public final class AfkConfig {
     public Map<String, AreaData> areas = new LinkedHashMap<>();
     public Stats total = new Stats();
 
+    // Promienie poszczególnych funkcji
     public int areaRadius = 10;
+    public int detectionRadius = 64;
+    public int miningRadius = 4;
+    public int collectionRadius = 10;
+    public int plantingRadius = 4;
 
     // Kamera
     public boolean smoothCamera = true;
@@ -42,14 +47,12 @@ public final class AfkConfig {
     public double flightSpeed = 1.0;
     public double farmDistance = 3.0;
 
-    // Zbieranie
-    public int collectionRadius = 10;
-    public int detectionRadius = 64;
+    // Wykrywanie i zbieranie
     public int scanFrequency = 10;
     public int collectionLimit = 64;
-
-    // Farma i naprawa
     public boolean detectNewPumpkins = true;
+
+    // Naprawa
     public boolean autoRepair = false;
 
     private transient Map<String, AreaData> transientAreas =
@@ -68,7 +71,8 @@ public final class AfkConfig {
 
     private static Path path() {
         return FabricLoader.getInstance()
-                .getConfigDir().resolve("afkpumpkin.json");
+                .getConfigDir()
+                .resolve("afkpumpkin.json");
     }
 
     private static AfkConfig load() {
@@ -113,20 +117,23 @@ public final class AfkConfig {
             session = new Stats();
         }
 
+        // Promienie
         areaRadius = clamp(areaRadius, 1, 128);
+        detectionRadius = clamp(detectionRadius, 1, 128);
+        miningRadius = clamp(miningRadius, 1, 6);
+        collectionRadius = clamp(collectionRadius, 1, 64);
+        plantingRadius = clamp(plantingRadius, 1, 6);
 
+        // Kamera
         cameraSmoothness = clamp(cameraSmoothness, 0.01, 1.0);
         cameraRotationSpeed = clamp(cameraRotationSpeed, 0.1, 20.0);
 
+        // Latanie
         flightHeight = clamp(flightHeight, 1.0, 100.0);
         flightSpeed = clamp(flightSpeed, 0.1, 5.0);
         farmDistance = clamp(farmDistance, 1.0, 32.0);
 
-        collectionRadius = clamp(collectionRadius, 1, 64);
-
-        // ZWIĘKSZONY PROMIEŃ WYKRYWANIA FARMY
-        detectionRadius = clamp(detectionRadius, 1, 128);
-
+        // Pozostałe
         scanFrequency = clamp(scanFrequency, 1, 200);
         collectionLimit = clamp(collectionLimit, 1, 2304);
 
@@ -147,6 +154,7 @@ public final class AfkConfig {
         return Math.max(min, Math.min(max, value));
     }
 
+    /** Zapisuje konfigurację do pliku JSON. */
     public synchronized void save() {
         try {
             Path p = path();
@@ -165,7 +173,10 @@ public final class AfkConfig {
     }
 
     public boolean isEnabled(Feature f) {
-        return features.getOrDefault(f.name(), f.defaultValue);
+        return features.getOrDefault(
+                f.name(),
+                f.defaultValue
+        );
     }
 
     public void set(Feature f, boolean value) {
@@ -175,6 +186,28 @@ public final class AfkConfig {
 
     public void toggle(Feature f) {
         set(f, !isEnabled(f));
+    }
+
+    public void setRadius(String type, int value) {
+        switch (type) {
+            case "detection" ->
+                    detectionRadius = clamp(value, 1, 128);
+
+            case "mining" ->
+                    miningRadius = clamp(value, 1, 6);
+
+            case "collection" ->
+                    collectionRadius = clamp(value, 1, 64);
+
+            case "planting" ->
+                    plantingRadius = clamp(value, 1, 6);
+
+            default -> {
+                return;
+            }
+        }
+
+        dirty = true;
     }
 
     public AreaData getArea(String key) {
@@ -197,5 +230,21 @@ public final class AfkConfig {
         areas.remove(key);
         transientAreas.remove(key);
         dirty = true;
+    }
+
+    /** Przywraca domyślne promienie i przełączniki. */
+    public void resetDefaults() {
+        for (Feature f : Feature.values()) {
+            features.put(f.name(), f.defaultValue);
+        }
+
+        detectionRadius = 64;
+        miningRadius = 4;
+        collectionRadius = 10;
+        plantingRadius = 4;
+        areaRadius = 10;
+
+        dirty = true;
+        save();
     }
 }
