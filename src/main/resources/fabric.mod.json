@@ -1,0 +1,19 @@
+{
+	"schemaVersion": 1,
+	"id": "afkpumpkin",
+	"version": "${version}",
+	"name": "AFK Pumpkin",
+	"description": "Automatyczna farma dyń: kopanie, przerabianie, stawianie, zbieranie, wykrywanie farm, statystyki i nowoczesne menu (klawisz G).",
+	"authors": ["AFK Pumpkin"],
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["pl.afkpumpkin.AfkPumpkinMod"]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
