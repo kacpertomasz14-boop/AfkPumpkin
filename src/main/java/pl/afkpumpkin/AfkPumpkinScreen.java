@@ -15,99 +15,44 @@ import net.minecraft.network.chat.Component;
 
 public final class AfkPumpkinScreen extends Screen {
 
-    private static final int C_DIM = 0xC0050308;
-    private static final int C_PANEL = 0xFF0C0914;
-    private static final int C_PANEL_2 = 0xFF141020;
-    private static final int C_ROW = 0xFF181228;
-    private static final int C_ROW_HOVER = 0xFF221938;
-    private static final int C_BORDER = 0xFF5B21B6;
-    private static final int C_ACCENT = 0xFFA855F7;
-    private static final int C_ACCENT_DARK = 0xFF6D28D9;
-    private static final int C_TEXT = 0xFFF3E8FF;
-    private static final int C_MUTED = 0xFF8F82AB;
-    private static final int C_OFF = 0xFF2B2340;
-    private static final int C_GOOD = 0xFFC084FC;
-    private static final int C_BAD = 0xFFF472B6;
+    private static final int TLO = 0xD905030B;
+    private static final int PANEL = 0xFF100B1B;
+    private static final int PANEL2 = 0xFF191229;
+    private static final int PANEL3 = 0xFF211735;
+    private static final int FIOLET = 0xFF9B55F5;
+    private static final int FIOLET_CIEMNY = 0xFF54218D;
+    private static final int TEKST = 0xFFF4EDFF;
+    private static final int SZARY = 0xFFAA9BBE;
+    private static final int ZIELONY = 0xFF65E6A5;
+    private static final int CZERWONY = 0xFFFF789B;
 
-    private static final String[] TABS = {
-            "Główna", "Kamera", "Latanie",
-            "Zbieranie", "Farma", "Naprawa"
+    private static final String[] ZAKLADKI = {
+        "Główna", "Funkcje", "Farma",
+        "Statystyki", "Ustawienia", "Pomoc"
     };
 
-    private int px, py, pw, ph;
-    private int selectedTab = 0;
-    private int draggingSlider = -1;
+    private int x, y, szer, wys;
+    private int zakladka = 0;
 
-    private final List<Feature> features = new ArrayList<>();
-
-    private static final class Setting {
-        final String label;
-        final String key;
-        final double min;
-        final double max;
-        final boolean integer;
-        final boolean toggle;
-
-        Setting(String label, String key) {
-            this(label, key, 0, 1, false, true);
-        }
-
-        Setting(String label, String key, double min, double max, boolean integer) {
-            this(label, key, min, max, integer, false);
-        }
-
-        private Setting(String label, String key, double min, double max,
-                        boolean integer, boolean toggle) {
-            this.label = label;
-            this.key = key;
-            this.min = min;
-            this.max = max;
-            this.integer = integer;
-            this.toggle = toggle;
-        }
-    }
-
-    private static final class ActionButton {
-        final String label;
-        final Runnable action;
-
-        ActionButton(String label, Runnable action) {
-            this.label = label;
-            this.action = action;
-        }
-    }
-
-    private final List<ActionButton> actions = new ArrayList<>();
+    private final List<Feature> funkcje = new ArrayList<>();
 
     public AfkPumpkinScreen() {
         super(Component.literal("AFK Pumpkin"));
 
         for (Feature f : Feature.values()) {
             if (f != Feature.ENABLED) {
-                features.add(f);
+                funkcje.add(f);
             }
         }
-
-        actions.add(new ActionButton("Zapamiętaj farmę", () ->
-                AfkEngine.INSTANCE.setAreaAroundPlayer(
-                        Minecraft.getInstance(), AfkConfig.get().areaRadius)));
-
-        actions.add(new ActionButton("Wyczyść farmę", () ->
-                AfkEngine.INSTANCE.clearArea(Minecraft.getInstance())));
-
-        actions.add(new ActionButton("Reset statystyk", () -> {
-            AfkConfig.get().session.reset();
-            AfkConfig.get().activeTicks = 0;
-        }));
     }
 
     @Override
     protected void init() {
-        pw = Math.min(640, this.width - 16);
-        ph = Math.min(430, this.height - 16);
+        szer = Math.min(650, this.width - 20);
+        wys = Math.min(410, this.height - 20);
 
-        px = (this.width - pw) / 2;
-        py = (this.height - ph) / 2;
+        x = (this.width - szer) / 2;
+        y = (this.height - wys) / 2;
     }
 
     @Override
@@ -120,90 +65,132 @@ public final class AfkPumpkinScreen extends Screen {
         AfkConfig.get().save();
     }
 
-    private static boolean hit(double mx, double my,
-                               int x, int y, int w, int h) {
-        return mx >= x && mx < x + w && my >= y && my < y + h;
+    private boolean trafienie(double mx, double my,
+                              int bx, int by, int bw, int bh) {
+        return mx >= bx && mx <= bx + bw
+            && my >= by && my <= by + bh;
+    }
+
+    private int trescX() {
+        return x + 20;
+    }
+
+    private int trescY() {
+        return y + 112;
+    }
+
+    private int trescSzer() {
+        return szer - 40;
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (event.button() != 0) {
-            return super.mouseClicked(event, doubleClick);
-        }
+        if (event.button() == 0) {
+            double mx = event.x();
+            double my = event.y();
 
-        double mx = event.x();
-        double my = event.y();
+            int tabY = y + 54;
+            int tabW = (szer - 28) / ZAKLADKI.length;
 
-        // Główny przełącznik moda.
-        int masterX = px + pw - 100;
+            for (int i = 0; i < ZAKLADKI.length; i++) {
+                int tx = x + 14 + i * tabW;
 
-        if (hit(mx, my, masterX, py + 11, 86, 20)) {
-            AfkConfig.get().toggle(Feature.ENABLED);
-            return true;
-        }
-
-        // Zakładki.
-        int tabY = py + 45;
-        int tabW = (pw - 28) / TABS.length;
-
-        for (int i = 0; i < TABS.length; i++) {
-            int tx = px + 14 + i * tabW;
-
-            if (hit(mx, my, tx, tabY, tabW - 3, 25)) {
-                selectedTab = i;
-                draggingSlider = -1;
-                return true;
-            }
-        }
-
-        // Główna zakładka.
-        if (selectedTab == 0) {
-            int featureX = px + 285;
-            int featureY = py + 91;
-            int rowH = 25;
-            int featureW = pw - 299;
-
-            for (Feature f : features) {
-                if (hit(mx, my, featureX, featureY, featureW, 21)) {
-                    AfkConfig.get().toggle(f);
-                    return true;
-                }
-                featureY += rowH;
-            }
-
-            int buttonY = py + ph - 37;
-            int buttonW = (pw - 40) / 3;
-
-            for (int i = 0; i < actions.size(); i++) {
-                int bx = px + 14 + i * (buttonW + 6);
-
-                if (hit(mx, my, bx, buttonY, buttonW, 23)) {
-                    actions.get(i).action.run();
-                    AfkConfig.get().save();
+                if (trafienie(mx, my, tx, tabY, tabW - 3, 25)) {
+                    zakladka = i;
                     return true;
                 }
             }
-        } else {
-            List<Setting> settings = getSettings(selectedTab);
-            int startY = py + 91;
 
-            for (int i = 0; i < settings.size(); i++) {
-                Setting setting = settings.get(i);
-                int rowY = startY + i * 53;
+            AfkConfig cfg = AfkConfig.get();
 
-                if (!hit(mx, my, px + 18, rowY, pw - 36, 47)) {
-                    continue;
+            // GŁÓWNA
+            if (zakladka == 0) {
+                if (trafienie(mx, my, x + szer - 150, y + 13, 132, 28)) {
+                    cfg.toggle(Feature.ENABLED);
+                    return true;
+                }
+            }
+
+            // FUNKCJE
+            if (zakladka == 1) {
+                int rowY = trescY() + 5;
+
+                for (Feature f : funkcje) {
+                    if (trafienie(mx, my, trescX(), rowY,
+                                  trescSzer(), 34)) {
+                        cfg.toggle(f);
+                        return true;
+                    }
+
+                    rowY += 42;
+                }
+            }
+
+            // FARMA
+            if (zakladka == 2) {
+                int cy = trescY() + 190;
+
+                if (trafienie(mx, my, trescX(), cy, 190, 30)) {
+                    AfkEngine.INSTANCE.setAreaAroundPlayer(
+                        Minecraft.getInstance(), cfg.areaRadius
+                    );
+                    return true;
                 }
 
-                if (setting.toggle) {
-                    setBoolean(setting.key, !getBoolean(setting.key));
-                } else {
-                    draggingSlider = i;
-                    updateSlider(setting, mx);
+                if (trafienie(mx, my, trescX() + 200, cy, 150, 30)) {
+                    AfkEngine.INSTANCE.clearArea(Minecraft.getInstance());
+                    return true;
                 }
 
-                AfkConfig.get().dirty = true;
-                return true;
+                int ry = trescY() + 115;
+
+                if (trafienie(mx, my, trescX() + 220, ry, 28, 28)) {
+                    cfg.areaRadius = Math.max(1, cfg.areaRadius - 1);
+                    cfg.dirty = true;
+                    return true;
+                }
+
+                if (trafienie(mx, my, trescX() + 260, ry, 28, 28)) {
+                    cfg.areaRadius = Math.min(64, cfg.areaRadius + 1);
+                    cfg.dirty = true;
+                    return true;
+                }
+            }
+
+            // USTAWIENIA
+            if (zakladka == 4) {
+                if (trafienie(mx, my, trescX(), trescY() + 15,
+                              trescSzer(), 35)) {
+                    cfg.toggle(Feature.REMEMBER_AREA);
+                    return true;
+                }
+
+                int ry = trescY() + 95;
+
+                if (trafienie(mx, my, trescX() + 220, ry, 28, 28)) {
+                    cfg.areaRadius = Math.max(1, cfg.areaRadius - 1);
+                    cfg.dirty = true;
+                    return true;
+                }
+
+                if (trafienie(mx, my, trescX() + 260, ry, 28, 28)) {
+                    cfg.areaRadius = Math.min(64, cfg.areaRadius + 1);
+                    cfg.dirty = true;
+                    return true;
+                }
+
+                if (trafienie(mx, my, trescX(), trescY() + 155,
+                              180, 30)) {
+                    cfg.save();
+                    return true;
+                }
+
+                if (trafienie(mx, my, trescX() + 190, trescY() + 155,
+                              180, 30)) {
+                    cfg.areaRadius = 10;
+                    cfg.dirty = true;
+                    return true;
+                }
             }
         }
 
@@ -211,32 +198,8 @@ public final class AfkPumpkinScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-        if (event.button() == 0 && draggingSlider >= 0 && selectedTab != 0) {
-            List<Setting> settings = getSettings(selectedTab);
-
-            if (draggingSlider < settings.size()) {
-                updateSlider(settings.get(draggingSlider), event.x());
-                AfkConfig.get().dirty = true;
-                return true;
-            }
-        }
-
-        return super.mouseDragged(event, dragX, dragY);
-    }
-
-    @Override
-    public boolean mouseReleased(MouseButtonEvent event) {
-        if (event.button() == 0) {
-            draggingSlider = -1;
-        }
-        return super.mouseReleased(event);
-    }
-
-    @Override
     public boolean keyPressed(KeyEvent event) {
-        if (event.key() == GLFW.GLFW_KEY_G ||
-                event.key() == GLFW.GLFW_KEY_ESCAPE) {
+        if (event.key() == GLFW.GLFW_KEY_G) {
             onClose();
             return true;
         }
@@ -244,398 +207,316 @@ public final class AfkPumpkinScreen extends Screen {
         return super.keyPressed(event);
     }
 
-    private List<Setting> getSettings(int tab) {
-        List<Setting> list = new ArrayList<>();
-
-        switch (tab) {
-            case 1 -> {
-                list.add(new Setting("Płynna kamera", "smoothCamera"));
-                list.add(new Setting("Płynność kamery", "cameraSmoothness", 0.01, 1.0, false));
-                list.add(new Setting("Prędkość obrotu", "cameraRotationSpeed", 0.1, 20.0, false));
-                list.add(new Setting("Śledzenie dyń", "trackPumpkins"));
-                list.add(new Setting("Powrót kamery", "cameraReturn"));
-            }
-            case 2 -> {
-                list.add(new Setting("Automatyczny lot", "autoFlight"));
-                list.add(new Setting("Wysokość lotu", "flightHeight", 1, 100, false));
-                list.add(new Setting("Prędkość lotu", "flightSpeed", 0.1, 5.0, false));
-                list.add(new Setting("Odległość od farmy", "farmDistance", 1, 32, false));
-            }
-            case 3 -> {
-                list.add(new Setting("Promień zbierania", "collectionRadius", 1, 64, true));
-                list.add(new Setting("Promień wykrywania", "detectionRadius", 1, 64, true));
-                list.add(new Setting("Częstotliwość skanowania", "scanFrequency", 1, 200, true));
-                list.add(new Setting("Limit zbierania", "collectionLimit", 1, 2304, true));
-            }
-            case 4 -> {
-                list.add(new Setting("Promień obszaru farmy", "areaRadius", 1, 64, true));
-                list.add(new Setting("Wykrywaj nowe dynie", "detectNewPumpkins"));
-            }
-            case 5 -> {
-                list.add(new Setting("Automatyczna naprawa", "autoRepair"));
-            }
-        }
-
-        return list;
-    }
-
-    private double getNumber(String key) {
-        AfkConfig c = AfkConfig.get();
-
-        return switch (key) {
-            case "cameraSmoothness" -> c.cameraSmoothness;
-            case "cameraRotationSpeed" -> c.cameraRotationSpeed;
-            case "flightHeight" -> c.flightHeight;
-            case "flightSpeed" -> c.flightSpeed;
-            case "farmDistance" -> c.farmDistance;
-            case "collectionRadius" -> c.collectionRadius;
-            case "detectionRadius" -> c.detectionRadius;
-            case "scanFrequency" -> c.scanFrequency;
-            case "collectionLimit" -> c.collectionLimit;
-            case "areaRadius" -> c.areaRadius;
-            default -> 0;
-        };
-    }
-
-    private void setNumber(String key, double value) {
-        AfkConfig c = AfkConfig.get();
-
-        switch (key) {
-            case "cameraSmoothness" -> c.cameraSmoothness = value;
-            case "cameraRotationSpeed" -> c.cameraRotationSpeed = value;
-            case "flightHeight" -> c.flightHeight = value;
-            case "flightSpeed" -> c.flightSpeed = value;
-            case "farmDistance" -> c.farmDistance = value;
-            case "collectionRadius" -> c.collectionRadius = (int) Math.round(value);
-            case "detectionRadius" -> c.detectionRadius = (int) Math.round(value);
-            case "scanFrequency" -> c.scanFrequency = (int) Math.round(value);
-            case "collectionLimit" -> c.collectionLimit = (int) Math.round(value);
-            case "areaRadius" -> c.areaRadius = (int) Math.round(value);
-        }
-
-        c.dirty = true;
-    }
-
-    private boolean getBoolean(String key) {
-        AfkConfig c = AfkConfig.get();
-
-        return switch (key) {
-            case "smoothCamera" -> c.smoothCamera;
-            case "trackPumpkins" -> c.trackPumpkins;
-            case "cameraReturn" -> c.cameraReturn;
-            case "autoFlight" -> c.autoFlight;
-            case "detectNewPumpkins" -> c.detectNewPumpkins;
-            case "autoRepair" -> c.autoRepair;
-            default -> false;
-        };
-    }
-
-    private void setBoolean(String key, boolean value) {
-        AfkConfig c = AfkConfig.get();
-
-        switch (key) {
-            case "smoothCamera" -> c.smoothCamera = value;
-            case "trackPumpkins" -> c.trackPumpkins = value;
-            case "cameraReturn" -> c.cameraReturn = value;
-            case "autoFlight" -> c.autoFlight = value;
-            case "detectNewPumpkins" -> c.detectNewPumpkins = value;
-            case "autoRepair" -> c.autoRepair = value;
-        }
-
-        c.dirty = true;
-    }
-
-    private void updateSlider(Setting setting, double mouseX) {
-        int x = px + 30;
-        int width = pw - 60;
-
-        double percent = Math.max(0, Math.min(1, (mouseX - x) / width));
-        double value = setting.min + percent * (setting.max - setting.min);
-
-        if (setting.integer) {
-            value = Math.round(value);
-        }
-
-        setNumber(setting.key, value);
-    }
-
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
         AfkConfig cfg = AfkConfig.get();
 
-        g.fill(0, 0, width, height, C_DIM);
+        g.fill(0, 0, width, height, TLO);
 
-        // Główne okno.
-        g.fill(px - 1, py - 1, px + pw + 1, py + ph + 1, C_BORDER);
-        g.fill(px, py, px + pw, py + ph, C_PANEL);
-        g.fillGradient(px, py, px + pw, py + 39, 0xFF2A1250, C_PANEL);
-        g.fill(px, py + 39, px + pw, py + 40, C_ACCENT_DARK);
+        // GŁÓWNY PANEL
+        g.fill(x - 1, y - 1, x + szer + 1, y + wys + 1, FIOLET_CIEMNY);
+        g.fill(x, y, x + szer, y + wys, PANEL);
 
-        // Nagłówek.
-        g.drawString(font, "AFK PUMPKIN", px + 14, py + 9, C_ACCENT, true);
-        g.drawString(font, "USTAWIENIA MODA", px + 14, py + 22, C_MUTED, false);
+        // GÓRNY NAGŁÓWEK
+        g.fillGradient(x, y, x + szer, y + 47,
+                       0xFF35165A, PANEL);
 
-        boolean enabled = cfg.isEnabled(Feature.ENABLED);
-        int masterX = px + pw - 100;
+        g.fill(x, y + 47, x + szer, y + 48, FIOLET);
 
-        g.fill(masterX, py + 11, masterX + 86, py + 31,
-                enabled ? C_ACCENT_DARK : C_OFF);
+        g.drawString(font, "AFK PUMPKIN", x + 18, y + 12, FIOLET, true);
+        g.drawString(font, "AUTOMATYCZNA FARMA DYŃ", x + 18, y + 27, SZARY, false);
 
-        String masterText = enabled ? "WŁĄCZONY" : "WYŁĄCZONY";
-        g.drawString(font, masterText,
-                masterX + 43 - font.width(masterText) / 2,
-                py + 17, C_TEXT, false);
+        // GŁÓWNY PRZEŁĄCZNIK
+        boolean wlaczony = cfg.isEnabled(Feature.ENABLED);
 
-        // Zakładki.
-        int tabY = py + 45;
-        int tabW = (pw - 28) / TABS.length;
+        przycisk(
+            g, x + szer - 150, y + 13, 132, 28,
+            wlaczony ? "MOD WŁĄCZONY" : "MOD WYŁĄCZONY",
+            wlaczony
+        );
 
-        for (int i = 0; i < TABS.length; i++) {
-            int tx = px + 14 + i * tabW;
-            boolean selected = selectedTab == i;
-            boolean hover = hit(mouseX, mouseY, tx, tabY, tabW - 3, 25);
+        // ZAKŁADKI
+        int tabW = (szer - 28) / ZAKLADKI.length;
+        int tabY = y + 54;
+
+        for (int i = 0; i < ZAKLADKI.length; i++) {
+            int tx = x + 14 + i * tabW;
+            boolean aktywna = zakladka == i;
+            boolean hover = trafienie(mouseX, mouseY, tx, tabY, tabW - 3, 25);
 
             g.fill(tx, tabY, tx + tabW - 3, tabY + 25,
-                    selected ? C_ACCENT_DARK : (hover ? C_ROW_HOVER : C_ROW));
+                   aktywna ? FIOLET_CIEMNY : (hover ? PANEL3 : PANEL2));
 
-            String label = TABS[i];
-            g.drawString(font, label,
-                    tx + (tabW - 3 - font.width(label)) / 2,
-                    tabY + 8, C_TEXT, false);
-        }
-
-        // Zawartość wybranej zakładki.
-        if (selectedTab == 0) {
-            drawMain(g, cfg, mouseX, mouseY);
-        } else {
-            drawSettings(g, mouseX, mouseY);
-        }
-
-        g.drawString(font, "G lub ESC - zamknij menu",
-                px + 14, py + ph - 12, C_MUTED, false);
-    }
-
-    private void drawMain(GuiGraphics g, AfkConfig cfg, int mouseX, int mouseY) {
-        int statsX = px + 14;
-        int statsY = py + 84;
-        int statsW = 250;
-
-        drawStats(g, cfg, statsX, statsY, statsW);
-
-        int featureX = px + 285;
-        int featureY = py + 91;
-        int featureW = pw - 299;
-
-        g.drawString(font, "FUNKCJE MODA",
-                featureX, py + 77, C_ACCENT, false);
-
-        for (Feature f : features) {
-            boolean on = cfg.isEnabled(f);
-            boolean hover = hit(mouseX, mouseY,
-                    featureX, featureY, featureW, 21);
-
-            g.fill(featureX, featureY,
-                    featureX + featureW, featureY + 21,
-                    hover ? C_ROW_HOVER : C_ROW);
-
-            g.drawString(font, fit(f.title, featureW - 48),
-                    featureX + 7, featureY + 6, C_TEXT, false);
-
-            drawSwitch(g, featureX + featureW - 34,
-                    featureY + 5, on);
-
-            featureY += 25;
-        }
-
-        // Przyciski dolne.
-        int buttonY = py + ph - 37;
-        int buttonW = (pw - 40) / 3;
-
-        for (int i = 0; i < actions.size(); i++) {
-            int bx = px + 14 + i * (buttonW + 6);
-            boolean hover = hit(mouseX, mouseY, bx, buttonY, buttonW, 23);
-
-            g.fill(bx, buttonY, bx + buttonW, buttonY + 23, C_BORDER);
-            g.fill(bx + 1, buttonY + 1, bx + buttonW - 1,
-                    buttonY + 22, hover ? C_ACCENT_DARK : C_PANEL_2);
-
-            String label = fit(actions.get(i).label, buttonW - 8);
-            g.drawString(font, label,
-                    bx + buttonW / 2 - font.width(label) / 2,
-                    buttonY + 8, C_TEXT, false);
-        }
-    }
-
-    private void drawSettings(GuiGraphics g, int mouseX, int mouseY) {
-        List<Setting> settings = getSettings(selectedTab);
-
-        String description = switch (selectedTab) {
-            case 1 -> "Ustawienia ruchu i zachowania kamery.";
-            case 2 -> "Lot działa tylko tam, gdzie gra lub serwer na niego pozwala.";
-            case 3 -> "Ustawienia wyszukiwania i zbierania przedmiotów.";
-            case 4 -> "Ustawienia wykrywania i zapamiętywania farmy.";
-            case 5 -> "Naprawa wymaga obsługi odpowiedniej komendy przez serwer.";
-            default -> "";
-        };
-
-        g.drawString(font, description, px + 20, py + 78, C_MUTED, false);
-
-        int startY = py + 91;
-
-        for (int i = 0; i < settings.size(); i++) {
-            Setting setting = settings.get(i);
-            int rowY = startY + i * 53;
-
-            boolean hover = hit(mouseX, mouseY,
-                    px + 18, rowY, pw - 36, 47);
-
-            g.fill(px + 18, rowY, px + pw - 18, rowY + 47,
-                    hover ? C_ROW_HOVER : C_ROW);
-
-            g.fill(px + 18, rowY, px + 20, rowY + 47, C_ACCENT_DARK);
-
-            g.drawString(font, setting.label,
-                    px + 29, rowY + 7, C_TEXT, false);
-
-            if (setting.toggle) {
-                boolean on = getBoolean(setting.key);
-                drawSwitch(g, px + pw - 65, rowY + 7, on);
-
-                String state = on ? "WŁĄCZONE" : "WYŁĄCZONE";
-                g.drawString(font, state,
-                        px + pw - 135, rowY + 10, on ? C_GOOD : C_MUTED, false);
-            } else {
-                double value = getNumber(setting.key);
-                String valueText = setting.integer
-                        ? Integer.toString((int) Math.round(value))
-                        : String.format(java.util.Locale.ROOT, "%.2f", value);
-
-                g.drawString(font, valueText,
-                        px + pw - 70 - font.width(valueText),
-                        rowY + 7, C_GOOD, false);
-
-                int sx = px + 30;
-                int sw = pw - 60;
-                int sy = rowY + 31;
-
-                g.fill(sx, sy, sx + sw, sy + 4, C_OFF);
-
-                double percent = (value - setting.min) /
-                        (setting.max - setting.min);
-
-                int knobX = sx + (int) (Math.max(0, Math.min(1, percent)) * sw);
-
-                g.fill(sx, sy, knobX, sy + 4, C_ACCENT);
-                g.fill(knobX - 4, sy - 3, knobX + 4, sy + 7, C_TEXT);
+            if (aktywna) {
+                g.fill(tx, tabY + 23, tx + tabW - 3, tabY + 25, FIOLET);
             }
+
+            wycentruj(g, ZAKLADKI[i], tx, tabY + 9,
+                      tabW - 3, aktywna ? TEKST : SZARY);
         }
 
-        if (selectedTab == 5) {
-            g.drawString(font, "Komenda /repair all nie jest komendą vanilla.",
-                    px + 24, py + ph - 45, C_BAD, false);
+        // OBSZAR TREŚCI
+        g.fill(x + 12, y + 88, x + szer - 12, y + wys - 30, PANEL2);
+
+        switch (zakladka) {
+            case 0 -> rysujGlowna(g, cfg);
+            case 1 -> rysujFunkcje(g, cfg, mouseX, mouseY);
+            case 2 -> rysujFarma(g, cfg, mouseX, mouseY);
+            case 3 -> rysujStatystyki(g, cfg);
+            case 4 -> rysujUstawienia(g, cfg, mouseX, mouseY);
+            case 5 -> rysujPomoc(g);
+        }
+
+        // STOPKA
+        g.fill(x, y + wys - 24, x + szer, y + wys, PANEL);
+        g.fill(x, y + wys - 24, x + szer, y + wys - 23, FIOLET_CIEMNY);
+
+        g.drawString(font, "AFK PUMPKIN  •  WERSJA MODA",
+                     x + 15, y + wys - 15, SZARY, false);
+
+        String zamknij = "G / ESC - ZAMKNIJ";
+        g.drawString(font, zamknij,
+                     x + szer - font.width(zamknij) - 15,
+                     y + wys - 15, FIOLET, false);
+    }
+
+    private void rysujGlowna(GuiGraphics g, AfkConfig cfg) {
+        int cx = trescX();
+        int cy = trescY();
+
+        tytul(g, "PANEL GŁÓWNY", cx, cy);
+
+        karta(g, cx, cy + 25, 185, 72);
+        karta(g, cx + 195, cy + 25, 185, 72);
+        karta(g, cx + 390, cy + 25, trescSzer() - 390, 72);
+
+        g.drawString(font, "STATUS MODA", cx + 12, cy + 38, SZARY, false);
+        g.drawString(font,
+            cfg.isEnabled(Feature.ENABLED) ? "AKTYWNY" : "WYŁĄCZONY",
+            cx + 12, cy + 58,
+            cfg.isEnabled(Feature.ENABLED) ? ZIELONY : CZERWONY, true);
+
+        g.drawString(font, "WYKOPANE DYŃKI", cx + 207, cy + 38, SZARY, false);
+        g.drawString(font, Long.toString(cfg.session.mined),
+                     cx + 207, cy + 58, TEKST, true);
+
+        g.drawString(font, "ZEBRANE DYŃKI", cx + 402, cy + 38, SZARY, false);
+        g.drawString(font, Long.toString(cfg.session.collected),
+                     cx + 402, cy + 58, TEKST, true);
+
+        tytul(g, "SZYBKIE INFORMACJE", cx, cy + 118);
+
+        tekst(g, "• Otwieranie menu: klawisz G", cx, cy + 145);
+        tekst(g, "• Ustawienia zapisują się w konfiguracji moda.", cx, cy + 163);
+        tekst(g, "• Mod nie zatrzymuje gry po otwarciu menu.", cx, cy + 181);
+        tekst(g, "• Pamiętaj o przedmiotach na pasku szybkiego dostępu.", cx, cy + 199);
+    }
+
+    private void rysujFunkcje(GuiGraphics g, AfkConfig cfg,
+                              int mouseX, int mouseY) {
+        int cx = trescX();
+        int cy = trescY();
+
+        tytul(g, "FUNKCJE MODA", cx, cy);
+
+        int rowY = cy + 25;
+
+        for (Feature f : funkcje) {
+            boolean on = cfg.isEnabled(f);
+            boolean hover = trafienie(mouseX, mouseY, cx, rowY,
+                                      trescSzer(), 34);
+
+            g.fill(cx, rowY, cx + trescSzer(), rowY + 34,
+                   hover ? PANEL3 : 0xFF171020);
+
+            g.fill(cx, rowY, cx + 3, rowY + 34, on ? FIOLET : FIOLET_CIEMNY);
+
+            g.drawString(font, f.title, cx + 12, rowY + 5, TEKST, false);
+            g.drawString(font, f.description, cx + 12, rowY + 19, SZARY, false);
+
+            przelacznik(g, cx + trescSzer() - 70, rowY + 10, on);
+
+            g.drawString(font, on ? "WŁ." : "WYŁ.",
+                         cx + trescSzer() - 35, rowY + 12,
+                         on ? ZIELONY : CZERWONY, false);
+
+            rowY += 42;
         }
     }
 
-    private void drawSwitch(GuiGraphics g, int x, int y, boolean on) {
-        g.fill(x, y, x + 26, y + 12, on ? C_ACCENT : C_OFF);
-        int knobX = on ? x + 15 : x + 1;
-        g.fill(knobX, y + 1, knobX + 10, y + 11,
-                on ? 0xFFFFFFFF : C_MUTED);
-    }
+    private void rysujFarma(GuiGraphics g, AfkConfig cfg,
+                            int mouseX, int mouseY) {
+        int cx = trescX();
+        int cy = trescY();
 
-    private void drawStats(GuiGraphics g, AfkConfig cfg,
-                           int x, int y, int w) {
-        g.fill(x, y, x + w, y + 108, C_PANEL_2);
-        g.fill(x, y, x + w, y + 1, C_ACCENT_DARK);
-        g.drawString(font, "STATYSTYKI", x + 8, y + 6, C_ACCENT, false);
+        tytul(g, "USTAWIENIA FARMY", cx, cy);
 
-        if (!cfg.isEnabled(Feature.STATS)) {
-            g.drawString(font, "Wyłączone", x + 8, y + 22, C_MUTED, false);
-        } else {
-            int c1 = x + w - 8;
-            int c0 = x + w - 62;
-
-            g.drawString(font, "sesja",
-                    c0 - font.width("sesja"), y + 20, C_MUTED, false);
-            g.drawString(font, "razem",
-                    c1 - font.width("razem"), y + 20, C_MUTED, false);
-
-            Stats s = cfg.session;
-            Stats t = cfg.total;
-
-            statRow(g, x, w, y + 32, "Wykopane", s.mined, t.mined);
-            statRow(g, x, w, y + 43, "Przerobione", s.carved, t.carved);
-            statRow(g, x, w, y + 54, "Postawione", s.placed, t.placed);
-            statRow(g, x, w, y + 65, "Zebrane", s.collected, t.collected);
-
-            long secs = cfg.activeTicks / 20;
-
-            g.drawString(font,
-                    String.format("Czas: %02d:%02d:%02d",
-                            secs / 3600, (secs / 60) % 60, secs % 60),
-                    x + 8, y + 82, C_TEXT, false);
-
-            double hours = Math.max(cfg.activeTicks / 72000.0, 1.0 / 3600.0);
-            long perHour = Math.round(Math.max(s.mined, s.collected) / hours);
-
-            g.drawString(font, "Tempo: " + perHour + " / h",
-                    x + 8, y + 93, C_GOOD, false);
-        }
-
-        int ay = y + 114;
-
-        g.fill(x, ay, x + w, ay + 52, C_PANEL_2);
-        g.fill(x, ay, x + w, ay + 1, C_ACCENT_DARK);
-
-        g.drawString(font, "OBSZAR FARMY",
-                x + 8, ay + 6, C_ACCENT, false);
+        karta(g, cx, cy + 27, trescSzer(), 65);
 
         AreaData area = AfkEngine.INSTANCE.currentArea(Minecraft.getInstance());
 
+        g.drawString(font, "ZAPAMIĘTANY OBSZAR", cx + 12, cy + 39, FIOLET, false);
+
         if (area == null) {
-            g.drawString(font, "Brak zapisanego obszaru",
-                    x + 8, ay + 20, C_BAD, false);
+            g.drawString(font, "Nie ustawiono obszaru farmy.",
+                         cx + 12, cy + 60, CZERWONY, false);
         } else {
             g.drawString(font,
-                    area.sizeX() + " x " + area.sizeY() + " x " + area.sizeZ() + " bloków",
-                    x + 8, ay + 20, C_TEXT, false);
-
-            g.drawString(font,
-                    "X " + area.minX + ".." + area.maxX +
-                            "  Z " + area.minZ + ".." + area.maxZ,
-                    x + 8, ay + 31, C_MUTED, false);
-
-            g.drawString(font, "Zapamiętane pola: " + area.slotCount(),
-                    x + 8, ay + 41, C_GOOD, false);
+                area.sizeX() + " x " + area.sizeY() + " x " + area.sizeZ() + " bloków",
+                cx + 12, cy + 60, ZIELONY, false);
         }
+
+        g.drawString(font, "PROMIEŃ WYKRYWANIA", cx, cy + 111, TEKST, false);
+        g.drawString(font, "Ustawiany promień: " + cfg.areaRadius,
+                     cx, cy + 130, SZARY, false);
+
+        przycisk(g, cx + 220, cy + 115, 28, 28, "-", false);
+        przycisk(g, cx + 260, cy + 115, 28, 28, "+", true);
+
+        przycisk(g, cx, cy + 190, 190, 30,
+                 "ZAPAMIĘTAJ OBSZAR", true);
+
+        przycisk(g, cx + 200, cy + 190, 150, 30,
+                 "WYCZYŚĆ OBSZAR", false);
+
+        g.drawString(font,
+            "Zapamiętywanie farmy: " +
+            (cfg.isEnabled(Feature.REMEMBER_AREA) ? "WŁĄCZONE" : "WYŁĄCZONE"),
+            cx, cy + 165,
+            cfg.isEnabled(Feature.REMEMBER_AREA) ? ZIELONY : CZERWONY, false);
     }
 
-    private void statRow(GuiGraphics g, int x, int w, int y,
-                         String label, long session, long total) {
-        g.drawString(font, label, x + 8, y, C_TEXT, false);
+    private void rysujStatystyki(GuiGraphics g, AfkConfig cfg) {
+        int cx = trescX();
+        int cy = trescY();
 
-        String a = Long.toString(session);
-        String b = Long.toString(total);
+        tytul(g, "STATYSTYKI", cx, cy);
 
-        g.drawString(font, a,
-                x + w - 62 - font.width(a), y, C_GOOD, false);
+        if (!cfg.isEnabled(Feature.STATS)) {
+            g.drawString(font, "Statystyki są wyłączone.",
+                         cx, cy + 35, CZERWONY, false);
+            return;
+        }
 
-        g.drawString(font, b,
-                x + w - 8 - font.width(b), y, C_TEXT, false);
+        karta(g, cx, cy + 25, trescSzer(), 205);
+
+        stat(g, cx, cy + 43, "Wykopane dynie",
+             cfg.session.mined, cfg.total.mined);
+
+        stat(g, cx, cy + 73, "Przerobione dynie",
+             cfg.session.carved, cfg.total.carved);
+
+        stat(g, cx, cy + 103, "Postawione dynie",
+             cfg.session.placed, cfg.total.placed);
+
+        stat(g, cx, cy + 133, "Zebrane dynie",
+             cfg.session.collected, cfg.total.collected);
+
+        long sekundy = cfg.activeTicks / 20;
+
+        String czas = String.format("%02d:%02d:%02d",
+            sekundy / 3600, (sekundy / 60) % 60, sekundy % 60);
+
+        g.drawString(font, "Czas działania: " + czas,
+                     cx + 12, cy + 185, FIOLET, false);
+
+        przycisk(g, cx + trescSzer() - 180, cy + 240,
+                 180, 28, "RESET STATYSTYK SESJI", false);
     }
 
-    private String fit(String text, int maxWidth) {
-        if (font.width(text) <= maxWidth) {
-            return text;
-        }
+    private void rysujUstawienia(GuiGraphics g, AfkConfig cfg,
+                                 int mouseX, int mouseY) {
+        int cx = trescX();
+        int cy = trescY();
 
-        String result = text;
+        tytul(g, "USTAWIENIA MODA", cx, cy);
 
-        while (result.length() > 1 &&
-                font.width(result + "...") > maxWidth) {
-            result = result.substring(0, result.length() - 1);
-        }
+        g.fill(cx, cy + 15, cx + trescSzer(), cy + 50,
+               trafienie(mouseX, mouseY, cx, cy + 15,
+                         trescSzer(), 35) ? PANEL3 : PANEL);
 
-        return result + "...";
+        g.drawString(font, "Zapamiętywanie obszaru farmy",
+                     cx + 12, cy + 27, TEKST, false);
+
+        przelacznik(g, cx + trescSzer() - 45, cy + 26,
+                    cfg.isEnabled(Feature.REMEMBER_AREA));
+
+        g.drawString(font, "Promień obszaru farmy", cx, cy + 75, TEKST, false);
+        g.drawString(font, "Aktualna wartość: " + cfg.areaRadius,
+                     cx, cy + 94, SZARY, false);
+
+        przycisk(g, cx + 220, cy + 95, 28, 28, "-", false);
+        przycisk(g, cx + 260, cy + 95, 28, 28, "+", true);
+
+        przycisk(g, cx, cy + 155, 180, 30, "ZAPISZ USTAWIENIA", true);
+        przycisk(g, cx + 190, cy + 155, 180, 30,
+                 "USTAW DOMYŚLNE", false);
+
+        g.drawString(font, "Konfiguracja: config/afkpumpkin.json",
+                     cx, cy + 210, SZARY, false);
+    }
+
+    private void rysujPomoc(GuiGraphics g) {
+        int cx = trescX();
+        int cy = trescY();
+
+        tytul(g, "POMOC I INFORMACJE", cx, cy);
+
+        tekst(g, "OBSŁUGA MODA", cx, cy + 30);
+        tekst(g, "• Klawisz G otwiera i zamyka menu.", cx, cy + 55);
+        tekst(g, "• Kliknij zakładkę, aby przejść do jej ustawień.", cx, cy + 75);
+        tekst(g, "• Kliknij przełącznik, aby włączyć lub wyłączyć funkcję.", cx, cy + 95);
+
+        tekst(g, "WAŻNE INFORMACJE", cx, cy + 135);
+        tekst(g, "• Niektóre serwery zabraniają automatyzacji.", cx, cy + 160);
+        tekst(g, "• Mod nie nadaje uprawnień do latania.", cx, cy + 180);
+        tekst(g, "• Komenda naprawy zależy od możliwości serwera.", cx, cy + 200);
+    }
+
+    private void stat(GuiGraphics g, int x, int y,
+                      String nazwa, long sesja, long razem) {
+        g.drawString(font, nazwa, x + 12, y, TEKST, false);
+
+        String wartosc = sesja + "  /  " + razem;
+        g.drawString(font, wartosc,
+            x + trescSzer() - font.width(wartosc) - 12,
+            y, ZIELONY, false);
+    }
+
+    private void tytul(GuiGraphics g, String napis, int x, int y) {
+        g.drawString(font, napis, x, y, FIOLET, true);
+    }
+
+    private void tekst(GuiGraphics g, String napis, int x, int y) {
+        g.drawString(font, napis, x, y, TEKST, false);
+    }
+
+    private void karta(GuiGraphics g, int x, int y, int w, int h) {
+        g.fill(x, y, x + w, y + h, PANEL);
+        g.fill(x, y, x + w, y + 2, FIOLET_CIEMNY);
+    }
+
+    private void przelacznik(GuiGraphics g, int x, int y, boolean on) {
+        g.fill(x, y, x + 27, y + 13, on ? FIOLET : 0xFF40364D);
+
+        int kx = on ? x + 15 : x + 1;
+        g.fill(kx, y + 1, kx + 11, y + 12, TEKST);
+    }
+
+    private void przycisk(GuiGraphics g, int x, int y,
+                          int w, int h, String napis, boolean aktywny) {
+        int kolor = aktywny ? FIOLET_CIEMNY : 0xFF38243F;
+
+        g.fill(x, y, x + w, y + h, FIOLET);
+        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, kolor);
+
+        wycentruj(g, napis, x, y + (h - 8) / 2, w, TEKST);
+    }
+
+    private void wycentruj(GuiGraphics g, String napis,
+                           int x, int y, int w, int kolor) {
+        g.drawString(font, napis,
+            x + (w - font.width(napis)) / 2,
+            y, kolor, false);
     }
 }
