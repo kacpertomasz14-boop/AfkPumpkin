@@ -28,6 +28,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -37,19 +38,15 @@ public final class AfkEngine {
     public static final AfkEngine INSTANCE = new AfkEngine();
 
     private enum Kind {
-        MINE,
-        PLACE
+        MINE, PLACE
     }
 
     private enum Tool {
-        AXE,
-        PUMPKIN
+        AXE, PUMPKIN
     }
 
     private enum Stat {
-        MINED,
-        PLACED,
-        COLLECTED
+        MINED, PLACED, COLLECTED
     }
 
     private record Target(Kind kind, BlockPos pos, double score) {}
@@ -302,20 +299,19 @@ public final class AfkEngine {
 
         if (!mineOn && !placeOn) return null;
 
-        // Zasięg Minecrafta nadal obowiązuje.
-        double reach = Math.max(
-                0.1,
-                Math.min(4.5, p.blockInteractionRange()) - 0.4
+        double vanillaReach = Math.min(
+                4.5,
+                p.blockInteractionRange()
         );
 
-        double miningReach = Math.min(
-                reach,
-                Math.max(1, cfg.miningRadius)
+        double miningReach = Math.max(
+                0.5,
+                Math.min(vanillaReach, cfg.miningRadius) - 0.4
         );
 
-        double plantingReach = Math.min(
-                reach,
-                Math.max(1, cfg.plantingRadius)
+        double plantingReach = Math.max(
+                0.5,
+                Math.min(vanillaReach, cfg.plantingRadius) - 0.4
         );
 
         double miningReachSq = miningReach * miningReach;
@@ -346,6 +342,7 @@ public final class AfkEngine {
                     );
 
                     if (blacklist.containsKey(m.asLong())) continue;
+
                     if (area != null && !area.contains(m)) continue;
 
                     BlockState st = level.getBlockState(m);
@@ -374,9 +371,7 @@ public final class AfkEngine {
                                 below,
                                 Direction.UP
                         ) && !p.getBoundingBox().intersects(
-                                m.getX(),
-                                m.getY(),
-                                m.getZ(),
+                                m.getX(), m.getY(), m.getZ(),
                                 m.getX() + 1,
                                 m.getY() + 1,
                                 m.getZ() + 1
@@ -400,7 +395,9 @@ public final class AfkEngine {
         for (Target t : list) {
             if (checked++ >= 10) break;
 
-            if (canSee(p, level, t)) return t;
+            if (canSee(p, level, t)) {
+                return t;
+            }
         }
 
         return null;
@@ -621,9 +618,7 @@ public final class AfkEngine {
 
         double radius = Math.max(1, cfg.collectionRadius);
 
-        // Promień zbierania jest liczony od gracza.
-        net.minecraft.world.phys.AABB box =
-                p.getBoundingBox().inflate(radius);
+        AABB box = p.getBoundingBox().inflate(radius);
 
         List<ItemEntity> items = level.getEntitiesOfClass(
                 ItemEntity.class,
@@ -632,7 +627,7 @@ public final class AfkEngine {
                         && isPumpkinItem(e.getItem())
                         && !badItems.containsKey(e.getId())
                         && (area == null
-                        || area.contains(BlockPos.containing(e.position())))
+                        || area.contains(e.blockPosition()))
         );
 
         ItemEntity best = null;
@@ -742,9 +737,7 @@ public final class AfkEngine {
             Vec3 target,
             AfkConfig cfg) {
 
-        if (!cfg.trackPumpkins) {
-            return;
-        }
+        if (!cfg.trackPumpkins) return;
 
         Vec3 eye = p.getEyePosition();
 
