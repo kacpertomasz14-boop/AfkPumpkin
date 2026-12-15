@@ -1,0 +1,31 @@
+
+name: Build AfkPumpkin
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pobierz projekt
+        uses: actions/checkout@v4
+
+      - name: Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Budowanie moda
+        run: chmod +x gradlew && ./gradlew build
+
+      - name: Zapisz plik JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: AfkPumpkin
+          path: build/libs/*.jar
+
+
