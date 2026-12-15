@@ -1,3 +1,4 @@
+
 package pl.afkpumpkin;
 
 import java.io.IOException;
@@ -16,102 +17,163 @@ import net.fabricmc.loader.api.FabricLoader;
 
 /** Konfiguracja zapisywana w config/afkpumpkin.json. */
 public final class AfkConfig {
-	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-	private static AfkConfig instance;
+    private static final Gson GSON = new GsonBuilder()
+            .setPrettyPrinting()
+            .create();
 
-	public Map<String, Boolean> features = new LinkedHashMap<>();
-	public Map<String, AreaData> areas = new LinkedHashMap<>();
-	public Stats total = new Stats();
-	public int areaRadius = 10;
+    private static AfkConfig instance;
 
-	// Dane tylko na czas sesji (nie są zapisywane).
-	private transient Map<String, AreaData> transientAreas = new HashMap<>();
-	public transient Stats session = new Stats();
-	public transient long activeTicks;
-	public transient boolean dirty;
+    public Map<String, Boolean> features = new LinkedHashMap<>();
+    public Map<String, AreaData> areas = new LinkedHashMap<>();
+    public Stats total = new Stats();
 
-	public static AfkConfig get() {
-		if (instance == null) {
-			instance = load();
-		}
-		return instance;
-	}
+    // Ustawienia farmy
+    public int areaRadius = 10;
+    public boolean detectNewPumpkins = true;
 
-	private static Path path() {
-		return FabricLoader.getInstance().getConfigDir().resolve("afkpumpkin.json");
-	}
+    // Ustawienia kamery
+    public boolean smoothCamera = true;
+    public double cameraSmoothness = 0.15;
+    public double cameraRotationSpeed = 2.0;
+    public boolean trackPumpkins = true;
+    public boolean cameraReturn = true;
 
-	private static AfkConfig load() {
-		AfkConfig cfg = null;
-		Path p = path();
-		if (Files.exists(p)) {
-			try (Reader r = Files.newBufferedReader(p)) {
-				cfg = GSON.fromJson(r, AfkConfig.class);
-			} catch (Exception e) {
-				AfkPumpkinMod.LOGGER.warn("Nie udało się wczytać konfiguracji, używam domyślnej", e);
-			}
-		}
-		if (cfg == null) {
-			cfg = new AfkConfig();
-		}
-		cfg.fixup();
-		return cfg;
-	}
+    // Ustawienia lotu
+    public boolean autoFlight = false;
+    public double flightHeight = 5.0;
+    public double flightSpeed = 1.0;
+    public double farmDistance = 3.0;
 
-	private void fixup() {
-		if (features == null) features = new LinkedHashMap<>();
-		if (areas == null) areas = new LinkedHashMap<>();
-		if (total == null) total = new Stats();
-		if (transientAreas == null) transientAreas = new HashMap<>();
-		if (session == null) session = new Stats();
-		if (areaRadius < 1 || areaRadius > 64) areaRadius = 10;
-		for (Feature f : Feature.values()) {
-			features.putIfAbsent(f.name(), f.defaultValue);
-		}
-	}
+    // Ustawienia zbierania
+    public int collectionRadius = 10;
+    public int detectionRadius = 16;
+    public int scanFrequency = 10;
+    public int collectionLimit = 64;
 
-	public synchronized void save() {
-		try {
-			Path p = path();
-			Files.createDirectories(p.getParent());
-			try (Writer w = Files.newBufferedWriter(p)) {
-				GSON.toJson(this, w);
-			}
-			dirty = false;
-		} catch (IOException e) {
-			AfkPumpkinMod.LOGGER.warn("Nie udało się zapisać konfiguracji", e);
-		}
-	}
+    // Naprawianie
+    public boolean autoRepair = false;
 
-	public boolean isEnabled(Feature f) {
-		return features.getOrDefault(f.name(), f.defaultValue);
-	}
+    // Dane tylko na czas sesji
+    private transient Map<String, AreaData> transientAreas = new HashMap<>();
+    public transient Stats session = new Stats();
+    public transient long activeTicks;
+    public transient boolean dirty;
 
-	public void set(Feature f, boolean value) {
-		features.put(f.name(), value);
-		dirty = true;
-	}
+    public static AfkConfig get() {
+        if (instance == null) {
+            instance = load();
+        }
+        return instance;
+    }
 
-	public void toggle(Feature f) {
-		set(f, !isEnabled(f));
-	}
+    private static Path path() {
+        return FabricLoader.getInstance()
+                .getConfigDir()
+                .resolve("afkpumpkin.json");
+    }
 
-	public AreaData getArea(String key) {
-		return isEnabled(Feature.REMEMBER_AREA) ? areas.get(key) : transientAreas.get(key);
-	}
+    private static AfkConfig load() {
+        AfkConfig cfg = null;
+        Path p = path();
 
-	public void setArea(String key, AreaData area) {
-		if (isEnabled(Feature.REMEMBER_AREA)) {
-			areas.put(key, area);
-		} else {
-			transientAreas.put(key, area);
-		}
-		dirty = true;
-	}
+        if (Files.exists(p)) {
+            try (Reader r = Files.newBufferedReader(p)) {
+                cfg = GSON.fromJson(r, AfkConfig.class);
+            } catch (Exception e) {
+                AfkPumpkinMod.LOGGER.warn(
+                        "Nie udało się wczytać konfiguracji, używam domyślnej", e);
+            }
+        }
 
-	public void clearArea(String key) {
-		areas.remove(key);
-		transientAreas.remove(key);
-		dirty = true;
-	}
+        if (cfg == null) {
+            cfg = new AfkConfig();
+        }
+
+        cfg.fixup();
+        return cfg;
+    }
+
+    private void fixup() {
+        if (features == null) features = new LinkedHashMap<>();
+        if (areas == null) areas = new LinkedHashMap<>();
+        if (total == null) total = new Stats();
+        if (transientAreas == null) transientAreas = new HashMap<>();
+        if (session == null) session = new Stats();
+
+        areaRadius = clamp(areaRadius, 1, 64);
+        cameraSmoothness = clamp(cameraSmoothness, 0.01, 1.0);
+        cameraRotationSpeed = clamp(cameraRotationSpeed, 0.1, 20.0);
+        flightHeight = clamp(flightHeight, 1.0, 100.0);
+        flightSpeed = clamp(flightSpeed, 0.1, 5.0);
+        farmDistance = clamp(farmDistance, 1.0, 32.0);
+        collectionRadius = clamp(collectionRadius, 1, 64);
+        detectionRadius = clamp(detectionRadius, 1, 64);
+        scanFrequency = clamp(scanFrequency, 1, 200);
+        collectionLimit = clamp(collectionLimit, 1, 2304);
+
+        for (Feature f : Feature.values()) {
+            features.putIfAbsent(f.name(), f.defaultValue);
+        }
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static double clamp(double value, double min, double max) {
+        if (Double.isNaN(value) || Double.isInfinite(value)) {
+            return min;
+        }
+        return Math.max(min, Math.min(max, value));
+    }
+
+    public synchronized void save() {
+        try {
+            Path p = path();
+            Files.createDirectories(p.getParent());
+
+            try (Writer w = Files.newBufferedWriter(p)) {
+                GSON.toJson(this, w);
+            }
+
+            dirty = false;
+        } catch (IOException e) {
+            AfkPumpkinMod.LOGGER.warn(
+                    "Nie udało się zapisać konfiguracji", e);
+        }
+    }
+
+    public boolean isEnabled(Feature f) {
+        return features.getOrDefault(f.name(), f.defaultValue);
+    }
+
+    public void set(Feature f, boolean value) {
+        features.put(f.name(), value);
+        dirty = true;
+    }
+
+    public void toggle(Feature f) {
+        set(f, !isEnabled(f));
+    }
+
+    public AreaData getArea(String key) {
+        return isEnabled(Feature.REMEMBER_AREA)
+                ? areas.get(key)
+                : transientAreas.get(key);
+    }
+
+    public void setArea(String key, AreaData area) {
+        if (isEnabled(Feature.REMEMBER_AREA)) {
+            areas.put(key, area);
+        } else {
+            transientAreas.put(key, area);
+        }
+        dirty = true;
+    }
+
+    public void clearArea(String key) {
+        areas.remove(key);
+        transientAreas.remove(key);
+        dirty = true;
+    }
 }
