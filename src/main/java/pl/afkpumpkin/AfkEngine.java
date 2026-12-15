@@ -36,9 +36,21 @@ public final class AfkEngine {
 
     public static final AfkEngine INSTANCE = new AfkEngine();
 
-    private enum Kind { SHEAR, MINE, PLACE }
-    private enum Tool { AXE, SHEARS, PUMPKIN }
-    private enum Stat { MINED, CARVED, PLACED, COLLECTED }
+    private enum Kind {
+        MINE,
+        PLACE
+    }
+
+    private enum Tool {
+        AXE,
+        PUMPKIN
+    }
+
+    private enum Stat {
+        MINED,
+        PLACED,
+        COLLECTED
+    }
 
     private record Target(Kind kind, BlockPos pos, double score) {}
 
@@ -71,7 +83,6 @@ public final class AfkEngine {
 
     // Kamera
     private boolean cameraOwned;
-    private boolean cameraReturning;
     private float savedYaw;
     private float savedPitch;
 
@@ -164,7 +175,6 @@ public final class AfkEngine {
 
         if (target != null) {
             stopWalking(mc);
-            cameraReturning = false;
             execute(mc, player, level, cfg, target);
         } else {
             stopMining(mc);
@@ -286,21 +296,37 @@ public final class AfkEngine {
 
         boolean mineOn = cfg.isEnabled(Feature.AUTO_MINE);
 
-        boolean shearOn = cfg.isEnabled(Feature.AUTO_SHEAR)
-                && toolAvailable(p, cfg, Tool.SHEARS);
-
         boolean placeOn = cfg.isEnabled(Feature.AUTO_PLACE)
                 && area != null
                 && toolAvailable(p, cfg, Tool.PUMPKIN);
 
-        if (!mineOn && !shearOn && !placeOn) return null;
+        if (!mineOn && !placeOn) return null;
 
-        double reach = Math.min(4.5, p.blockInteractionRange()) - 0.4;
-        double reachSq = reach * reach;
+        // Zasięg Minecrafta nadal obowiązuje.
+        double reach = Math.max(
+                0.1,
+                Math.min(4.5, p.blockInteractionRange()) - 0.4
+        );
+
+        double miningReach = Math.min(
+                reach,
+                Math.max(1, cfg.miningRadius)
+        );
+
+        double plantingReach = Math.min(
+                reach,
+                Math.max(1, cfg.plantingRadius)
+        );
+
+        double miningReachSq = miningReach * miningReach;
+        double plantingReachSq = plantingReach * plantingReach;
 
         Vec3 eye = p.getEyePosition();
         BlockPos base = BlockPos.containing(eye);
-        int r = (int) Math.ceil(reach);
+
+        int r = (int) Math.ceil(
+                Math.max(miningReach, plantingReach)
+        );
 
         List<Target> list = new ArrayList<>();
         BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
@@ -315,42 +341,46 @@ public final class AfkEngine {
                             base.getZ() + dz
                     );
 
-                    double d = eye.distanceToSqr(Vec3.atCenterOf(m));
+                    double d = eye.distanceToSqr(
+                            Vec3.atCenterOf(m)
+                    );
 
-                    if (d > reachSq) continue;
                     if (blacklist.containsKey(m.asLong())) continue;
                     if (area != null && !area.contains(m)) continue;
 
                     BlockState st = level.getBlockState(m);
 
-                    if (st.is(Blocks.PUMPKIN)) {
+                    if (mineOn
+                            && d <= miningReachSq
+                            && (st.is(Blocks.PUMPKIN)
+                            || st.is(Blocks.CARVED_PUMPKIN))) {
 
-                        if (shearOn) {
-                            list.add(new Target(
-                                    Kind.SHEAR, m.immutable(), d));
-                        } else if (mineOn) {
-                            list.add(new Target(
-                                    Kind.MINE, m.immutable(), d));
-                        }
+                        list.add(new Target(
+                                Kind.MINE,
+                                m.immutable(),
+                                d
+                        ));
 
-                    } else if (st.is(Blocks.CARVED_PUMPKIN)) {
-
-                        if (mineOn) {
-                            list.add(new Target(
-                                    Kind.MINE, m.immutable(), d));
-                        }
-
-                    } else if (placeOn && st.isAir() && area.hasSlot(m)) {
+                    } else if (placeOn
+                            && d <= plantingReachSq
+                            && st.isAir()
+                            && area.hasSlot(m)) {
 
                         BlockPos below = m.below();
                         BlockState bs = level.getBlockState(below);
 
-                        if (bs.isFaceSturdy(level, below, Direction.UP)
-                                && !p.getBoundingBox().intersects(
-                                        m.getX(), m.getY(), m.getZ(),
-                                        m.getX() + 1,
-                                        m.getY() + 1,
-                                        m.getZ() + 1)) {
+                        if (bs.isFaceSturdy(
+                                level,
+                                below,
+                                Direction.UP
+                        ) && !p.getBoundingBox().intersects(
+                                m.getX(),
+                                m.getY(),
+                                m.getZ(),
+                                m.getX() + 1,
+                                m.getY() + 1,
+                                m.getZ() + 1
+                        )) {
 
                             list.add(new Target(
                                     Kind.PLACE,
@@ -424,7 +454,6 @@ public final class AfkEngine {
 
         switch (t.kind()) {
             case MINE -> mine(mc, p, level, cfg, t.pos());
-            case SHEAR -> shear(mc, p, cfg, t.pos());
             case PLACE -> place(mc, p, cfg, t.pos());
         }
     }
@@ -480,34 +509,6 @@ public final class AfkEngine {
         }
     }
 
-    private void shear(
-            Minecraft mc,
-            LocalPlayer p,
-            AfkConfig cfg,
-            BlockPos pos) {
-
-        if (actionCooldown > 0) return;
-        if (!equip(p, cfg, Tool.SHEARS)) return;
-        if (tooManyRepeats(pos)) return;
-
-        BlockHitResult hit = faceHit(p, pos);
-
-        aim(p, hit.getLocation(), cfg);
-
-        InteractionResult r = mc.gameMode.useItemOn(
-                p,
-                InteractionHand.MAIN_HAND,
-                hit
-        );
-
-        if (r.consumesAction()) {
-            p.swing(InteractionHand.MAIN_HAND);
-            bump(cfg, Stat.CARVED);
-        }
-
-        actionCooldown = 3;
-    }
-
     private void place(
             Minecraft mc,
             LocalPlayer p,
@@ -532,13 +533,13 @@ public final class AfkEngine {
 
         aim(p, loc, cfg);
 
-        InteractionResult r = mc.gameMode.useItemOn(
+        InteractionResult result = mc.gameMode.useItemOn(
                 p,
                 InteractionHand.MAIN_HAND,
                 hit
         );
 
-        if (r.consumesAction()) {
+        if (result.consumesAction()) {
             p.swing(InteractionHand.MAIN_HAND);
             bump(cfg, Stat.PLACED);
         }
@@ -563,26 +564,6 @@ public final class AfkEngine {
         }
 
         return false;
-    }
-
-    private BlockHitResult faceHit(LocalPlayer p, BlockPos pos) {
-
-        Vec3 c = Vec3.atCenterOf(pos);
-        Vec3 eye = p.getEyePosition();
-
-        Direction face = Direction.getApproximateNearest(
-                eye.x - c.x,
-                eye.y - c.y,
-                eye.z - c.z
-        );
-
-        Vec3 loc = c.add(
-                face.getStepX() * 0.5,
-                face.getStepY() * 0.5,
-                face.getStepZ() * 0.5
-        );
-
-        return new BlockHitResult(loc, face, pos, false);
     }
 
     private void checkMiningDone(
@@ -640,9 +621,9 @@ public final class AfkEngine {
 
         double radius = Math.max(1, cfg.collectionRadius);
 
-        net.minecraft.world.phys.AABB box = area != null
-                ? area.toAabb()
-                : p.getBoundingBox().inflate(radius);
+        // Promień zbierania jest liczony od gracza.
+        net.minecraft.world.phys.AABB box =
+                p.getBoundingBox().inflate(radius);
 
         List<ItemEntity> items = level.getEntitiesOfClass(
                 ItemEntity.class,
@@ -650,6 +631,8 @@ public final class AfkEngine {
                 e -> !e.isRemoved()
                         && isPumpkinItem(e.getItem())
                         && !badItems.containsKey(e.getId())
+                        && (area == null
+                        || area.contains(BlockPos.containing(e.position())))
         );
 
         ItemEntity best = null;
@@ -679,8 +662,6 @@ public final class AfkEngine {
             returnCamera(p, cfg);
             return;
         }
-
-        cameraReturning = false;
 
         if (best.getId() != walkItemId) {
             walkItemId = best.getId();
@@ -748,7 +729,6 @@ public final class AfkEngine {
     }
 
     private void releaseKeys(Minecraft mc) {
-
         mc.options.keyUp.setDown(false);
         mc.options.keyJump.setDown(false);
     }
@@ -885,7 +865,6 @@ public final class AfkEngine {
 
         return switch (t) {
             case AXE -> s.is(ItemTags.AXES) && durable(s);
-            case SHEARS -> s.is(Items.SHEARS) && durable(s);
             case PUMPKIN -> s.is(Items.PUMPKIN);
         };
     }
@@ -981,10 +960,6 @@ public final class AfkEngine {
                 cfg.session.mined++;
                 cfg.total.mined++;
             }
-            case CARVED -> {
-                cfg.session.carved++;
-                cfg.total.carved++;
-            }
             case PLACED -> {
                 cfg.session.placed++;
                 cfg.total.placed++;
@@ -1049,8 +1024,7 @@ public final class AfkEngine {
 
             ItemStack s = inv.getItem(i);
 
-            if (!s.isEmpty()
-                    && (s.is(ItemTags.AXES) || s.is(Items.SHEARS))) {
+            if (!s.isEmpty() && s.is(ItemTags.AXES)) {
 
                 int left = s.getMaxDamage() - s.getDamageValue();
 
