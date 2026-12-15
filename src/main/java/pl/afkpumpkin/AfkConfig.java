@@ -27,33 +27,34 @@ public final class AfkConfig {
     public Map<String, AreaData> areas = new LinkedHashMap<>();
     public Stats total = new Stats();
 
-    // Ustawienia farmy
     public int areaRadius = 10;
-    public boolean detectNewPumpkins = true;
 
-    // Ustawienia kamery
+    // Kamera
     public boolean smoothCamera = true;
     public double cameraSmoothness = 0.15;
     public double cameraRotationSpeed = 2.0;
     public boolean trackPumpkins = true;
     public boolean cameraReturn = true;
 
-    // Ustawienia lotu
+    // Latanie
     public boolean autoFlight = false;
     public double flightHeight = 5.0;
     public double flightSpeed = 1.0;
     public double farmDistance = 3.0;
 
-    // Ustawienia zbierania
+    // Zbieranie
     public int collectionRadius = 10;
     public int detectionRadius = 16;
     public int scanFrequency = 10;
     public int collectionLimit = 64;
 
-    // Naprawianie
+    // Farma
+    public boolean detectNewPumpkins = true;
+
+    // Naprawa
     public boolean autoRepair = false;
 
-    // Dane tylko na czas sesji
+    // Dane tylko na czas sesji.
     private transient Map<String, AreaData> transientAreas = new HashMap<>();
     public transient Stats session = new Stats();
     public transient long activeTicks;
@@ -101,11 +102,14 @@ public final class AfkConfig {
         if (session == null) session = new Stats();
 
         areaRadius = clamp(areaRadius, 1, 64);
+
         cameraSmoothness = clamp(cameraSmoothness, 0.01, 1.0);
         cameraRotationSpeed = clamp(cameraRotationSpeed, 0.1, 20.0);
+
         flightHeight = clamp(flightHeight, 1.0, 100.0);
         flightSpeed = clamp(flightSpeed, 0.1, 5.0);
         farmDistance = clamp(farmDistance, 1.0, 32.0);
+
         collectionRadius = clamp(collectionRadius, 1, 64);
         detectionRadius = clamp(detectionRadius, 1, 64);
         scanFrequency = clamp(scanFrequency, 1, 200);
@@ -121,9 +125,7 @@ public final class AfkConfig {
     }
 
     private static double clamp(double value, double min, double max) {
-        if (Double.isNaN(value) || Double.isInfinite(value)) {
-            return min;
-        }
+        if (!Double.isFinite(value)) return min;
         return Math.max(min, Math.min(max, value));
     }
 
