@@ -1,3 +1,4 @@
+
 package pl.afkpumpkin;
 
 import java.util.LinkedHashSet;
@@ -6,106 +7,245 @@ import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 
-/** Zapamiętany prostopadłościan farmy + pola ("sloty"), na których rosły dynie. */
+/**
+ * Zapamiętany obszar farmy dyń oraz miejsca sadzenia.
+ */
 public final class AreaData {
-	public static final int MAX_SLOTS = 2048;
 
-	public int minX, minY, minZ, maxX, maxY, maxZ;
-	public Set<Long> slots = new LinkedHashSet<>();
+    public static final int MAX_SLOTS = 2048;
 
-	public AreaData() {
-	}
+    public int minX;
+    public int minY;
+    public int minZ;
 
-	public AreaData(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
-		this.minX = minX;
-		this.minY = minY;
-		this.minZ = minZ;
-		this.maxX = maxX;
-		this.maxY = maxY;
-		this.maxZ = maxZ;
-	}
+    public int maxX;
+    public int maxY;
+    public int maxZ;
 
-	private void ensure() {
-		if (slots == null) {
-			slots = new LinkedHashSet<>();
-		}
-	}
+    public Set<Long> slots = new LinkedHashSet<>();
 
-	public boolean contains(BlockPos p) {
-		return p.getX() >= minX && p.getX() <= maxX
-				&& p.getY() >= minY && p.getY() <= maxY
-				&& p.getZ() >= minZ && p.getZ() <= maxZ;
-	}
+    public AreaData() {
+    }
 
-	/** Do sprawdzania pozycji przedmiotów leżących na ziemi. */
-	public boolean contains(double x, double y, double z) {
-		return x >= minX && x < maxX + 1
-				&& z >= minZ && z < maxZ + 1
-				&& y >= minY - 1 && y <= maxY + 2;
-	}
+    public AreaData(
+            int minX,
+            int minY,
+            int minZ,
+            int maxX,
+            int maxY,
+            int maxZ
+    ) {
+        this.minX = Math.min(minX, maxX);
+        this.minY = Math.min(minY, maxY);
+        this.minZ = Math.min(minZ, maxZ);
 
-	public AABB toAabb() {
-		return new AABB(minX, minY - 1, minZ, maxX + 1, maxY + 2, maxZ + 1);
-	}
+        this.maxX = Math.max(minX, maxX);
+        this.maxY = Math.max(minY, maxY);
+        this.maxZ = Math.max(minZ, maxZ);
+    }
 
-	public boolean isNear(AreaData o, int margin) {
-		return o.minX <= maxX + margin && o.maxX >= minX - margin
-				&& o.minY <= maxY + margin && o.maxY >= minY - margin
-				&& o.minZ <= maxZ + margin && o.maxZ >= minZ - margin;
-	}
+    private void ensure() {
+        if (slots == null) {
+            slots = new LinkedHashSet<>();
+        }
+    }
 
-	/** Rozszerza obszar tak, by zawierał drugi. Zwraca true, jeśli coś się zmieniło. */
-	public boolean include(AreaData o) {
-		ensure();
-		boolean changed = false;
-		if (o.minX < minX) { minX = o.minX; changed = true; }
-		if (o.minY < minY) { minY = o.minY; changed = true; }
-		if (o.minZ < minZ) { minZ = o.minZ; changed = true; }
-		if (o.maxX > maxX) { maxX = o.maxX; changed = true; }
-		if (o.maxY > maxY) { maxY = o.maxY; changed = true; }
-		if (o.maxZ > maxZ) { maxZ = o.maxZ; changed = true; }
-		if (o.slots != null) {
-			int before = slots.size();
-			for (Long l : o.slots) {
-				if (slots.size() >= MAX_SLOTS) {
-					break;
-				}
-				slots.add(l);
-			}
-			if (slots.size() != before) {
-				changed = true;
-			}
-		}
-		return changed;
-	}
+    /**
+     * Sprawdza, czy blok znajduje się w farmie.
+     */
+    public boolean contains(BlockPos pos) {
+        if (pos == null) {
+            return false;
+        }
 
-	public boolean addSlot(BlockPos p) {
-		ensure();
-		if (slots.size() >= MAX_SLOTS) {
-			return false;
-		}
-		return slots.add(p.asLong());
-	}
+        return pos.getX() >= minX && pos.getX() <= maxX
+                && pos.getY() >= minY && pos.getY() <= maxY
+                && pos.getZ() >= minZ && pos.getZ() <= maxZ;
+    }
 
-	public boolean hasSlot(BlockPos p) {
-		ensure();
-		return slots.contains(p.asLong());
-	}
+    /**
+     * Sprawdza pozycję przedmiotu na ziemi.
+     */
+    public boolean contains(double x, double y, double z) {
+        return Double.isFinite(x)
+                && Double.isFinite(y)
+                && Double.isFinite(z)
+                && x >= minX && x < maxX + 1.0
+                && z >= minZ && z < maxZ + 1.0
+                && y >= minY - 1.0 && y <= maxY + 2.0;
+    }
 
-	public int slotCount() {
-		ensure();
-		return slots.size();
-	}
+    /**
+     * Zwraca bryłę obszaru farmy.
+     */
+    public AABB toAabb() {
+        return new AABB(
+                minX,
+                minY - 1,
+                minZ,
+                maxX + 1,
+                maxY + 2,
+                maxZ + 1
+        );
+    }
 
-	public int sizeX() {
-		return maxX - minX + 1;
-	}
+    /**
+     * Sprawdza, czy dwa obszary są blisko siebie.
+     */
+    public boolean isNear(AreaData other, int margin) {
+        if (other == null) {
+            return false;
+        }
 
-	public int sizeY() {
-		return maxY - minY + 1;
-	}
+        margin = Math.max(0, margin);
 
-	public int sizeZ() {
-		return maxZ - minZ + 1;
-	}
+        return other.minX <= maxX + margin
+                && other.maxX >= minX - margin
+                && other.minY <= maxY + margin
+                && other.maxY >= minY - margin
+                && other.minZ <= maxZ + margin
+                && other.maxZ >= minZ - margin;
+    }
+
+    /**
+     * Rozszerza obszar, aby zawierał drugi obszar.
+     */
+    public boolean include(AreaData other) {
+        if (other == null) {
+            return false;
+        }
+
+        ensure();
+
+        boolean changed = false;
+
+        if (other.minX < minX) {
+            minX = other.minX;
+            changed = true;
+        }
+
+        if (other.minY < minY) {
+            minY = other.minY;
+            changed = true;
+        }
+
+        if (other.minZ < minZ) {
+            minZ = other.minZ;
+            changed = true;
+        }
+
+        if (other.maxX > maxX) {
+            maxX = other.maxX;
+            changed = true;
+        }
+
+        if (other.maxY > maxY) {
+            maxY = other.maxY;
+            changed = true;
+        }
+
+        if (other.maxZ > maxZ) {
+            maxZ = other.maxZ;
+            changed = true;
+        }
+
+        if (other.slots != null) {
+            for (Long slot : other.slots) {
+                if (slots.size() >= MAX_SLOTS) {
+                    break;
+                }
+
+                if (slot != null && slots.add(slot)) {
+                    changed = true;
+                }
+            }
+        }
+
+        return changed;
+    }
+
+    /**
+     * Dodaje miejsce na dynię.
+     */
+    public boolean addSlot(BlockPos pos) {
+        if (pos == null) {
+            return false;
+        }
+
+        ensure();
+
+        if (!contains(pos) || slots.size() >= MAX_SLOTS) {
+            return false;
+        }
+
+        return slots.add(pos.asLong());
+    }
+
+    /**
+     * Usuwa zapamiętane miejsce.
+     */
+    public boolean removeSlot(BlockPos pos) {
+        if (pos == null) {
+            return false;
+        }
+
+        ensure();
+        return slots.remove(pos.asLong());
+    }
+
+    /**
+     * Sprawdza, czy miejsce jest zapamiętane.
+     */
+    public boolean hasSlot(BlockPos pos) {
+        if (pos == null) {
+            return false;
+        }
+
+        ensure();
+        return slots.contains(pos.asLong());
+    }
+
+    /**
+     * Liczba zapamiętanych miejsc.
+     */
+    public int slotCount() {
+        ensure();
+        return slots.size();
+    }
+
+    public int sizeX() {
+        return Math.max(0, maxX - minX + 1);
+    }
+
+    public int sizeY() {
+        return Math.max(0, maxY - minY + 1);
+    }
+
+    public int sizeZ() {
+        return Math.max(0, maxZ - minZ + 1);
+    }
+
+    /**
+     * Całkowita liczba bloków w obszarze.
+     */
+    public long volume() {
+        return (long) sizeX() * sizeY() * sizeZ();
+    }
+
+    /**
+     * Sprawdza, czy obszar jest prawidłowy.
+     */
+    public boolean isValid() {
+        return minX <= maxX
+                && minY <= maxY
+                && minZ <= maxZ;
+    }
+
+    /**
+     * Usuwa wszystkie zapamiętane miejsca.
+     */
+    public void clearSlots() {
+        ensure();
+        slots.clear();
+    }
 }
