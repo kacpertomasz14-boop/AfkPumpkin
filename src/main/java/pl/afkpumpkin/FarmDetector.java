@@ -10,7 +10,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Wykrywanie farm dyń.
+ * Ulepszone wykrywanie farm dyń.
  * Maksymalny promień wyszukiwania: 128 bloków.
  */
 public final class FarmDetector {
@@ -19,6 +19,8 @@ public final class FarmDetector {
     public static final int RADIUS_Y = 6;
     public static final int MARGIN = 3;
     public static final int MAX_RADIUS = 128;
+
+    private static final long MAX_SCAN_VOLUME = 1_000_000L;
 
     private FarmDetector() {
     }
@@ -34,12 +36,15 @@ public final class FarmDetector {
     /**
      * Skanowanie z domyślnym promieniem.
      */
-    public static AreaData scan(ClientLevel level, BlockPos center) {
+    public static AreaData scan(
+            ClientLevel level,
+            BlockPos center
+    ) {
         return scan(level, center, RADIUS_XZ);
     }
 
     /**
-     * Wykrywa farmę w podanym promieniu.
+     * Wykrywa farmę dyń w określonym promieniu.
      * Skanuje wyłącznie już załadowane chunki.
      */
     public static AreaData scan(
@@ -58,6 +63,33 @@ public final class FarmDetector {
                 Math.min(RADIUS_Y, radius / 3)
         );
 
+        int centerX = center.getX();
+        int centerY = center.getY();
+        int centerZ = center.getZ();
+
+        int minWorldY = level.getMinY();
+        int maxWorldY = level.getMaxY() - 1;
+
+        int startY = Math.max(
+                minWorldY,
+                centerY - verticalRadius
+        );
+
+        int endY = Math.min(
+                maxWorldY,
+                centerY + verticalRadius
+        );
+
+        long horizontalArea =
+                (long) (radius * 2 + 1)
+                        * (radius * 2 + 1);
+
+        long verticalHeight = endY - startY + 1L;
+
+        if (horizontalArea * verticalHeight > MAX_SCAN_VOLUME) {
+            return null;
+        }
+
         int minX = Integer.MAX_VALUE;
         int minY = Integer.MAX_VALUE;
         int minZ = Integer.MAX_VALUE;
@@ -68,39 +100,37 @@ public final class FarmDetector {
 
         int stems = 0;
         int pumpkins = 0;
+        int carvedPumpkins = 0;
 
         Set<Long> slots = new LinkedHashSet<>();
 
         BlockPos.MutableBlockPos pos =
                 new BlockPos.MutableBlockPos();
 
-        int centerX = center.getX();
-        int centerY = center.getY();
-        int centerZ = center.getZ();
+        int radiusSquared = radius * radius;
 
-        int startX = centerX - radius;
-        int endX = centerX + radius;
+        for (int x = centerX - radius;
+             x <= centerX + radius;
+             x++) {
 
-        int startY = Math.max(
-                level.getMinY(),
-                centerY - verticalRadius
-        );
+            int dx = x - centerX;
 
-        int endY = Math.min(
-                level.getMaxY() - 1,
-                centerY + verticalRadius
-        );
+            for (int z = centerZ - radius;
+                 z <= centerZ + radius;
+                 z++) {
 
-        int startZ = centerZ - radius;
-        int endZ = centerZ + radius;
+                int dz = z - centerZ;
 
-        for (int x = startX; x <= endX; x++) {
-            for (int z = startZ; z <= endZ; z++) {
+                // Ograniczenie skanowania do koła.
+                if (dx * dx + dz * dz > radiusSquared) {
+                    continue;
+                }
+
                 for (int y = startY; y <= endY; y++) {
 
                     pos.set(x, y, z);
 
-                    // Nie próbujemy ładować niezaładowanych chunków.
+                    // Nie ładujemy nowych chunków.
                     if (!level.hasChunkAt(pos)) {
                         continue;
                     }
@@ -109,11 +139,9 @@ public final class FarmDetector {
 
                     boolean stem = isStem(state);
                     boolean pumpkin = state.is(Blocks.PUMPKIN);
+                    boolean carved = state.is(Blocks.CARVED_PUMPKIN);
 
-                    boolean carvedPumpkin =
-                            state.is(Blocks.CARVED_PUMPKIN);
-
-                    if (!stem && !pumpkin && !carvedPumpkin) {
+                    if (!stem && !pumpkin && !carved) {
                         continue;
                     }
 
@@ -121,8 +149,16 @@ public final class FarmDetector {
                         stems++;
                     }
 
-                    if (pumpkin || carvedPumpkin) {
+                    if (pumpkin) {
                         pumpkins++;
+
+                        if (slots.size() < AreaData.MAX_SLOTS) {
+                            slots.add(pos.asLong());
+                        }
+                    }
+
+                    if (carved) {
+                        carvedPumpkins++;
                     }
 
                     minX = Math.min(minX, x);
@@ -132,24 +168,22 @@ public final class FarmDetector {
                     maxX = Math.max(maxX, x);
                     maxY = Math.max(maxY, y);
                     maxZ = Math.max(maxZ, z);
-
-                    // Zapisujemy miejsca zwykłych dyń.
-                    if (pumpkin && slots.size() < AreaData.MAX_SLOTS) {
-                        slots.add(pos.asLong());
-                    }
                 }
             }
         }
 
-        // Brak znalezionych bloków farmy.
-        if (stems == 0 && pumpkins == 0) {
+        int totalPumpkins = pumpkins + carvedPumpkins;
+        int totalBlocks = stems + totalPumpkins;
+
+        if (totalBlocks == 0) {
             return null;
         }
 
-        // Podstawowe kryteria rozpoznawania farmy.
+        // Rozpoznawanie farmy.
         boolean isFarm =
-                (stems >= 1 && stems + pumpkins >= 3)
-                        || pumpkins >= 6;
+                (stems >= 2 && totalBlocks >= 4)
+                        || (stems >= 1 && pumpkins >= 5)
+                        || pumpkins >= 8;
 
         if (!isFarm) {
             return null;
@@ -157,10 +191,10 @@ public final class FarmDetector {
 
         AreaData area = new AreaData(
                 minX - MARGIN,
-                minY - 2,
+                Math.max(minWorldY, minY - 2),
                 minZ - MARGIN,
                 maxX + MARGIN,
-                maxY + 2,
+                Math.min(maxWorldY, maxY + 2),
                 maxZ + MARGIN
         );
 
@@ -170,7 +204,7 @@ public final class FarmDetector {
     }
 
     /**
-     * Uzupełnia listę miejsc z dyniami w zapisanym obszarze.
+     * Uzupełnia zapisane miejsca z dyniami.
      */
     public static void collectSlots(
             ClientLevel level,
@@ -180,12 +214,16 @@ public final class FarmDetector {
             return;
         }
 
+        if (area.slots == null) {
+            area.slots = new LinkedHashSet<>();
+        }
+
         long volume =
                 (long) area.sizeX()
                         * area.sizeY()
                         * area.sizeZ();
 
-        // Ochrona przed bardzo dużym skanowaniem.
+        // Ochrona przed zbyt dużym skanowaniem.
         if (volume <= 0 || volume > 200_000) {
             return;
         }
@@ -207,7 +245,9 @@ public final class FarmDetector {
                         continue;
                     }
 
-                    if (level.getBlockState(pos).is(Blocks.PUMPKIN)) {
+                    BlockState state = level.getBlockState(pos);
+
+                    if (state.is(Blocks.PUMPKIN)) {
                         area.addSlot(pos);
                     }
                 }
