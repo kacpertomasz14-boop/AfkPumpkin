@@ -44,7 +44,7 @@ public final class AfkConfig {
 
     // Zbieranie
     public int collectionRadius = 10;
-    public int detectionRadius = 16;
+    public int detectionRadius = 64;
     public int scanFrequency = 10;
     public int collectionLimit = 64;
 
@@ -52,7 +52,9 @@ public final class AfkConfig {
     public boolean detectNewPumpkins = true;
     public boolean autoRepair = false;
 
-    private transient Map<String, AreaData> transientAreas = new HashMap<>();
+    private transient Map<String, AreaData> transientAreas =
+            new HashMap<>();
+
     public transient Stats session = new Stats();
     public transient long activeTicks;
     public transient boolean dirty;
@@ -91,13 +93,27 @@ public final class AfkConfig {
     }
 
     private void fixup() {
-        if (features == null) features = new LinkedHashMap<>();
-        if (areas == null) areas = new LinkedHashMap<>();
-        if (total == null) total = new Stats();
-        if (transientAreas == null) transientAreas = new HashMap<>();
-        if (session == null) session = new Stats();
+        if (features == null) {
+            features = new LinkedHashMap<>();
+        }
 
-        areaRadius = clamp(areaRadius, 1, 64);
+        if (areas == null) {
+            areas = new LinkedHashMap<>();
+        }
+
+        if (total == null) {
+            total = new Stats();
+        }
+
+        if (transientAreas == null) {
+            transientAreas = new HashMap<>();
+        }
+
+        if (session == null) {
+            session = new Stats();
+        }
+
+        areaRadius = clamp(areaRadius, 1, 128);
 
         cameraSmoothness = clamp(cameraSmoothness, 0.01, 1.0);
         cameraRotationSpeed = clamp(cameraRotationSpeed, 0.1, 20.0);
@@ -107,7 +123,10 @@ public final class AfkConfig {
         farmDistance = clamp(farmDistance, 1.0, 32.0);
 
         collectionRadius = clamp(collectionRadius, 1, 64);
-        detectionRadius = clamp(detectionRadius, 1, 64);
+
+        // ZWIĘKSZONY PROMIEŃ WYKRYWANIA FARMY
+        detectionRadius = clamp(detectionRadius, 1, 128);
+
         scanFrequency = clamp(scanFrequency, 1, 200);
         collectionLimit = clamp(collectionLimit, 1, 2304);
 
@@ -121,7 +140,10 @@ public final class AfkConfig {
     }
 
     private static double clamp(double value, double min, double max) {
-        if (!Double.isFinite(value)) return min;
+        if (!Double.isFinite(value)) {
+            return min;
+        }
+
         return Math.max(min, Math.min(max, value));
     }
 
@@ -135,6 +157,7 @@ public final class AfkConfig {
             }
 
             dirty = false;
+
         } catch (IOException e) {
             AfkPumpkinMod.LOGGER.warn(
                     "Nie udało się zapisać konfiguracji", e);
@@ -156,7 +179,8 @@ public final class AfkConfig {
 
     public AreaData getArea(String key) {
         return isEnabled(Feature.REMEMBER_AREA)
-                ? areas.get(key) : transientAreas.get(key);
+                ? areas.get(key)
+                : transientAreas.get(key);
     }
 
     public void setArea(String key, AreaData area) {
@@ -165,6 +189,7 @@ public final class AfkConfig {
         } else {
             transientAreas.put(key, area);
         }
+
         dirty = true;
     }
 
