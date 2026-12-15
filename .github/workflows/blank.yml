@@ -27,7 +27,7 @@ jobs:
           gradle-version: '9.8.0'
 
       - name: Buduj moda
-        run: gradle build
+        run: gradle build --no-configuration-cache
 
       - name: Zapisz plik JAR
         uses: actions/upload-artifact@v4
