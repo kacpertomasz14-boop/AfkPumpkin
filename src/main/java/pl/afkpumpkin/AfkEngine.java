@@ -33,6 +33,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 public final class AfkEngine {
+
     public static final AfkEngine INSTANCE = new AfkEngine();
 
     private enum Kind { SHEAR, MINE, PLACE }
@@ -68,6 +69,12 @@ public final class AfkEngine {
     private boolean pendingOpenGui;
     private boolean wasEnabled;
 
+    // Kamera
+    private boolean cameraOwned;
+    private boolean cameraReturning;
+    private float savedYaw;
+    private float savedPitch;
+
     private AfkEngine() {}
 
     public void requestOpenGui() {
@@ -79,6 +86,7 @@ public final class AfkEngine {
     // ------------------------------------------------------------
 
     public void tick(Minecraft mc) {
+
         LocalPlayer player = mc.player;
         ClientLevel level = mc.level;
         AfkConfig cfg = AfkConfig.get();
@@ -143,7 +151,6 @@ public final class AfkEngine {
 
         checkMiningDone(level, cfg);
 
-        // Wykrywanie farmy z ustawieniami z GUI.
         int scanInterval = Math.max(1, cfg.scanFrequency);
 
         if (cfg.isEnabled(Feature.AUTO_DETECT)
@@ -157,6 +164,7 @@ public final class AfkEngine {
 
         if (target != null) {
             stopWalking(mc);
+            cameraReturning = false;
             execute(mc, player, level, cfg, target);
         } else {
             stopMining(mc);
@@ -167,6 +175,7 @@ public final class AfkEngine {
                 walkToItems(mc, player, level, area, cfg);
             } else {
                 stopWalking(mc);
+                returnCamera(player, cfg);
             }
         }
     }
@@ -175,16 +184,18 @@ public final class AfkEngine {
     // WYKRYWANIE FARMY
     // ------------------------------------------------------------
 
-    private void detect(LocalPlayer player, ClientLevel level, AfkConfig cfg) {
+    private void detect(
+            LocalPlayer player,
+            ClientLevel level,
+            AfkConfig cfg) {
+
         AreaData found = FarmDetector.scan(
                 level,
                 player.blockPosition(),
                 cfg.detectionRadius
         );
 
-        if (found == null) {
-            return;
-        }
+        if (found == null) return;
 
         AreaData current = cfg.getArea(currentKey);
 
@@ -196,7 +207,7 @@ public final class AfkEngine {
                         "Wykryto farmę dyń: "
                                 + found.sizeX() + "x"
                                 + found.sizeY() + "x"
-                                + found.sizeZ() + " bloków.",
+                                + found.sizeZ(),
                         true);
             }
 
@@ -209,21 +220,19 @@ public final class AfkEngine {
 
         } else {
             cfg.setArea(currentKey, found);
-            msg(player,
-                    "Wykryto nową farmę dyń i zapamiętano jej obszar.",
-                    true);
+            msg(player, "Wykryto nową farmę dyń.", true);
         }
     }
 
     public void setAreaAroundPlayer(Minecraft mc, int radius) {
+
         LocalPlayer p = mc.player;
         ClientLevel level = mc.level;
 
-        if (p == null || level == null) {
-            return;
-        }
+        if (p == null || level == null) return;
 
         AfkConfig cfg = AfkConfig.get();
+
         String key = worldKey(mc, level);
         BlockPos b = p.blockPosition();
 
@@ -240,13 +249,12 @@ public final class AfkEngine {
         cfg.setArea(key, area);
         cfg.save();
 
-        msg(p, "Zapamiętano obszar farmy (promień " + radius + ").", true);
+        msg(p, "Zapamiętano obszar farmy.", true);
     }
 
     public void clearArea(Minecraft mc) {
-        if (mc.level == null) {
-            return;
-        }
+
+        if (mc.level == null) return;
 
         AfkConfig cfg = AfkConfig.get();
         cfg.clearArea(worldKey(mc, mc.level));
@@ -258,11 +266,12 @@ public final class AfkEngine {
     }
 
     public AreaData currentArea(Minecraft mc) {
-        if (mc.level == null) {
-            return null;
-        }
 
-        return AfkConfig.get().getArea(worldKey(mc, mc.level));
+        if (mc.level == null) return null;
+
+        return AfkConfig.get().getArea(
+                worldKey(mc, mc.level)
+        );
     }
 
     // ------------------------------------------------------------
@@ -276,15 +285,15 @@ public final class AfkEngine {
             AreaData area) {
 
         boolean mineOn = cfg.isEnabled(Feature.AUTO_MINE);
+
         boolean shearOn = cfg.isEnabled(Feature.AUTO_SHEAR)
                 && toolAvailable(p, cfg, Tool.SHEARS);
+
         boolean placeOn = cfg.isEnabled(Feature.AUTO_PLACE)
                 && area != null
                 && toolAvailable(p, cfg, Tool.PUMPKIN);
 
-        if (!mineOn && !shearOn && !placeOn) {
-            return null;
-        }
+        if (!mineOn && !shearOn && !placeOn) return null;
 
         double reach = Math.min(4.5, p.blockInteractionRange()) - 0.4;
         double reachSq = reach * reach;
@@ -299,6 +308,7 @@ public final class AfkEngine {
         for (int dx = -r; dx <= r; dx++) {
             for (int dy = -r; dy <= r; dy++) {
                 for (int dz = -r; dz <= r; dz++) {
+
                     m.set(
                             base.getX() + dx,
                             base.getY() + dy,
@@ -307,33 +317,31 @@ public final class AfkEngine {
 
                     double d = eye.distanceToSqr(Vec3.atCenterOf(m));
 
-                    if (d > reachSq) {
-                        continue;
-                    }
-
-                    if (blacklist.containsKey(m.asLong())) {
-                        continue;
-                    }
-
-                    if (area != null && !area.contains(m)) {
-                        continue;
-                    }
+                    if (d > reachSq) continue;
+                    if (blacklist.containsKey(m.asLong())) continue;
+                    if (area != null && !area.contains(m)) continue;
 
                     BlockState st = level.getBlockState(m);
 
                     if (st.is(Blocks.PUMPKIN)) {
+
                         if (shearOn) {
-                            list.add(new Target(Kind.SHEAR, m.immutable(), d));
+                            list.add(new Target(
+                                    Kind.SHEAR, m.immutable(), d));
                         } else if (mineOn) {
-                            list.add(new Target(Kind.MINE, m.immutable(), d));
+                            list.add(new Target(
+                                    Kind.MINE, m.immutable(), d));
                         }
 
                     } else if (st.is(Blocks.CARVED_PUMPKIN)) {
+
                         if (mineOn) {
-                            list.add(new Target(Kind.MINE, m.immutable(), d));
+                            list.add(new Target(
+                                    Kind.MINE, m.immutable(), d));
                         }
 
                     } else if (placeOn && st.isAir() && area.hasSlot(m)) {
+
                         BlockPos below = m.below();
                         BlockState bs = level.getBlockState(below);
 
@@ -355,28 +363,24 @@ public final class AfkEngine {
             }
         }
 
-        if (list.isEmpty()) {
-            return null;
-        }
-
         list.sort(Comparator.comparingDouble(Target::score));
 
         int checked = 0;
 
         for (Target t : list) {
-            if (checked++ >= 10) {
-                break;
-            }
+            if (checked++ >= 10) break;
 
-            if (canSee(p, level, t)) {
-                return t;
-            }
+            if (canSee(p, level, t)) return t;
         }
 
         return null;
     }
 
-    private boolean canSee(LocalPlayer p, ClientLevel level, Target t) {
+    private boolean canSee(
+            LocalPlayer p,
+            ClientLevel level,
+            Target t) {
+
         Vec3 eye = p.getEyePosition();
 
         BlockPos check = t.kind() == Kind.PLACE
@@ -441,7 +445,7 @@ public final class AfkEngine {
         }
 
         Vec3 c = Vec3.atCenterOf(pos);
-        aim(p, c);
+        aim(p, c, cfg);
 
         Vec3 eye = p.getEyePosition();
 
@@ -452,11 +456,13 @@ public final class AfkEngine {
         );
 
         if (!pos.equals(miningPos)) {
+
             if (miningPos != null) {
                 mc.gameMode.stopDestroyBlock();
             }
 
             mc.gameMode.startDestroyBlock(pos, face);
+
             miningPos = pos;
             miningBlock = level.getBlockState(pos).getBlock();
             miningTicks = 0;
@@ -480,20 +486,13 @@ public final class AfkEngine {
             AfkConfig cfg,
             BlockPos pos) {
 
-        if (actionCooldown > 0) {
-            return;
-        }
-
-        if (!equip(p, cfg, Tool.SHEARS)) {
-            return;
-        }
-
-        if (tooManyRepeats(pos)) {
-            return;
-        }
+        if (actionCooldown > 0) return;
+        if (!equip(p, cfg, Tool.SHEARS)) return;
+        if (tooManyRepeats(pos)) return;
 
         BlockHitResult hit = faceHit(p, pos);
-        aim(p, hit.getLocation());
+
+        aim(p, hit.getLocation(), cfg);
 
         InteractionResult r = mc.gameMode.useItemOn(
                 p,
@@ -515,17 +514,9 @@ public final class AfkEngine {
             AfkConfig cfg,
             BlockPos pos) {
 
-        if (actionCooldown > 0) {
-            return;
-        }
-
-        if (!equip(p, cfg, Tool.PUMPKIN)) {
-            return;
-        }
-
-        if (tooManyRepeats(pos)) {
-            return;
-        }
+        if (actionCooldown > 0) return;
+        if (!equip(p, cfg, Tool.PUMPKIN)) return;
+        if (tooManyRepeats(pos)) return;
 
         BlockPos support = pos.below();
 
@@ -539,7 +530,7 @@ public final class AfkEngine {
                 false
         );
 
-        aim(p, loc);
+        aim(p, loc, cfg);
 
         InteractionResult r = mc.gameMode.useItemOn(
                 p,
@@ -556,6 +547,7 @@ public final class AfkEngine {
     }
 
     private boolean tooManyRepeats(BlockPos pos) {
+
         if (pos.equals(lastActPos)) {
             actRepeat++;
         } else {
@@ -574,6 +566,7 @@ public final class AfkEngine {
     }
 
     private BlockHitResult faceHit(LocalPlayer p, BlockPos pos) {
+
         Vec3 c = Vec3.atCenterOf(pos);
         Vec3 eye = p.getEyePosition();
 
@@ -592,14 +585,16 @@ public final class AfkEngine {
         return new BlockHitResult(loc, face, pos, false);
     }
 
-    private void checkMiningDone(ClientLevel level, AfkConfig cfg) {
-        if (miningPos == null) {
-            return;
-        }
+    private void checkMiningDone(
+            ClientLevel level,
+            AfkConfig cfg) {
+
+        if (miningPos == null) return;
 
         Block now = level.getBlockState(miningPos).getBlock();
 
         if (now != miningBlock) {
+
             if (miningBlock == Blocks.PUMPKIN
                     || miningBlock == Blocks.CARVED_PUMPKIN) {
 
@@ -619,7 +614,9 @@ public final class AfkEngine {
     }
 
     private void stopMining(Minecraft mc) {
+
         if (miningPos != null) {
+
             if (mc.gameMode != null) {
                 mc.gameMode.stopDestroyBlock();
             }
@@ -662,15 +659,12 @@ public final class AfkEngine {
         int maxItems = Math.max(1, cfg.collectionLimit);
 
         for (ItemEntity e : items) {
-            if (checkedItems++ >= maxItems) {
-                break;
-            }
+
+            if (checkedItems++ >= maxItems) break;
 
             double dy = e.getY() - p.getY();
 
-            if (dy > 1.6 || dy < -3.0) {
-                continue;
-            }
+            if (dy > 1.6 || dy < -3.0) continue;
 
             double d = e.distanceToSqr(p);
 
@@ -682,8 +676,11 @@ public final class AfkEngine {
 
         if (best == null) {
             stopWalking(mc);
+            returnCamera(p, cfg);
             return;
         }
+
+        cameraReturning = false;
 
         if (best.getId() != walkItemId) {
             walkItemId = best.getId();
@@ -698,6 +695,7 @@ public final class AfkEngine {
         double dist = Math.sqrt(dx * dx + dz * dz);
 
         if (dist < 0.5) {
+
             releaseKeys(mc);
             walking = false;
 
@@ -714,10 +712,12 @@ public final class AfkEngine {
                 Mth.atan2(dz, dx) * 57.29577951308232
         ) - 90.0f;
 
-        p.setYRot(yaw);
-        p.setXRot(10.0f);
+        if (cfg.trackPumpkins) {
+            rotateCamera(p, yaw, 10.0f, cfg);
+        }
 
         mc.options.keyUp.setDown(true);
+
         mc.options.keyJump.setDown(
                 p.horizontalCollision && p.onGround()
         );
@@ -736,6 +736,7 @@ public final class AfkEngine {
     }
 
     private void stopWalking(Minecraft mc) {
+
         if (walking) {
             releaseKeys(mc);
             walking = false;
@@ -747,9 +748,125 @@ public final class AfkEngine {
     }
 
     private void releaseKeys(Minecraft mc) {
-        if (walking) {
-            mc.options.keyUp.setDown(false);
-            mc.options.keyJump.setDown(false);
+
+        mc.options.keyUp.setDown(false);
+        mc.options.keyJump.setDown(false);
+    }
+
+    // ------------------------------------------------------------
+    // KAMERA
+    // ------------------------------------------------------------
+
+    private void aim(
+            LocalPlayer p,
+            Vec3 target,
+            AfkConfig cfg) {
+
+        if (!cfg.trackPumpkins) {
+            return;
+        }
+
+        Vec3 eye = p.getEyePosition();
+
+        double dx = target.x - eye.x;
+        double dy = target.y - eye.y;
+        double dz = target.z - eye.z;
+
+        double horizontal = Math.sqrt(dx * dx + dz * dz);
+
+        float yaw = (float) (
+                Mth.atan2(dz, dx) * 57.29577951308232
+        ) - 90.0f;
+
+        float pitch = (float) (
+                -(Mth.atan2(dy, horizontal) * 57.29577951308232)
+        );
+
+        rotateCamera(p, yaw, pitch, cfg);
+    }
+
+    private void rotateCamera(
+            LocalPlayer p,
+            float targetYaw,
+            float targetPitch,
+            AfkConfig cfg) {
+
+        if (!cameraOwned) {
+            savedYaw = p.getYRot();
+            savedPitch = p.getXRot();
+            cameraOwned = true;
+        }
+
+        if (!cfg.smoothCamera) {
+            p.setYRot(targetYaw);
+            p.setXRot(Mth.clamp(targetPitch, -90.0f, 90.0f));
+            return;
+        }
+
+        float yawDifference = Mth.wrapDegrees(
+                targetYaw - p.getYRot()
+        );
+
+        float pitchDifference = targetPitch - p.getXRot();
+
+        float smoothness = (float) Mth.clamp(
+                cfg.cameraSmoothness, 0.01, 1.0
+        );
+
+        float maxStep = (float) Mth.clamp(
+                cfg.cameraRotationSpeed * 6.0,
+                0.5,
+                120.0
+        );
+
+        float yawStep = Mth.clamp(
+                yawDifference * smoothness,
+                -maxStep,
+                maxStep
+        );
+
+        float pitchStep = Mth.clamp(
+                pitchDifference * smoothness,
+                -maxStep,
+                maxStep
+        );
+
+        p.setYRot(p.getYRot() + yawStep);
+
+        p.setXRot(Mth.clamp(
+                p.getXRot() + pitchStep,
+                -90.0f,
+                90.0f
+        ));
+    }
+
+    private void returnCamera(
+            LocalPlayer p,
+            AfkConfig cfg) {
+
+        if (!cameraOwned) return;
+
+        if (!cfg.cameraReturn) {
+            cameraOwned = false;
+            return;
+        }
+
+        rotateCamera(p, savedYaw, savedPitch, cfg);
+
+        float yawDifference = Math.abs(
+                Mth.wrapDegrees(savedYaw - p.getYRot())
+        );
+
+        float pitchDifference = Math.abs(
+                savedPitch - p.getXRot()
+        );
+
+        if (yawDifference < 0.5f && pitchDifference < 0.5f) {
+
+            p.setYRot(savedYaw);
+            p.setXRot(savedPitch);
+
+            cameraOwned = false;
         }
     }
 
@@ -763,9 +880,8 @@ public final class AfkEngine {
     }
 
     private static boolean matches(ItemStack s, Tool t) {
-        if (s.isEmpty()) {
-            return false;
-        }
+
+        if (s.isEmpty()) return false;
 
         return switch (t) {
             case AXE -> s.is(ItemTags.AXES) && durable(s);
@@ -775,12 +891,11 @@ public final class AfkEngine {
     }
 
     private static int findHotbar(LocalPlayer p, Tool t) {
+
         Inventory inv = p.getInventory();
 
         for (int i = 0; i < 9; i++) {
-            if (matches(inv.getItem(i), t)) {
-                return i;
-            }
+            if (matches(inv.getItem(i), t)) return i;
         }
 
         return -1;
@@ -791,9 +906,7 @@ public final class AfkEngine {
             AfkConfig cfg,
             Tool t) {
 
-        if (matches(p.getMainHandItem(), t)) {
-            return true;
-        }
+        if (matches(p.getMainHandItem(), t)) return true;
 
         return cfg.isEnabled(Feature.AUTO_TOOL)
                 && findHotbar(p, t) >= 0;
@@ -810,56 +923,31 @@ public final class AfkEngine {
             return true;
         }
 
-        if (!cfg.isEnabled(Feature.AUTO_TOOL)) {
-            return false;
-        }
+        if (!cfg.isEnabled(Feature.AUTO_TOOL)) return false;
 
         int slot = findHotbar(p, t);
 
-        if (slot < 0) {
-            return false;
-        }
+        if (slot < 0) return false;
 
         inv.setSelectedSlot(slot);
         return true;
     }
 
     // ------------------------------------------------------------
-    // KAMERA
-    // ------------------------------------------------------------
-
-    private static void aim(LocalPlayer p, Vec3 target) {
-        Vec3 eye = p.getEyePosition();
-
-        double dx = target.x - eye.x;
-        double dy = target.y - eye.y;
-        double dz = target.z - eye.z;
-
-        double h = Math.sqrt(dx * dx + dz * dz);
-
-        float yaw = (float) (
-                Mth.atan2(dz, dx) * 57.29577951308232
-        ) - 90.0f;
-
-        float pitch = (float) (
-                -(Mth.atan2(dy, h) * 57.29577951308232)
-        );
-
-        p.setYRot(yaw);
-        p.setXRot(pitch);
-    }
-
-    // ------------------------------------------------------------
     // STATYSTYKI
     // ------------------------------------------------------------
 
-    private void trackInventory(LocalPlayer p, AfkConfig cfg) {
+    private void trackInventory(
+            LocalPlayer p,
+            AfkConfig cfg) {
+
         Inventory inv = p.getInventory();
 
         int pumpkins = 0;
         int carved = 0;
 
         for (int i = 0; i < inv.getContainerSize(); i++) {
+
             ItemStack s = inv.getItem(i);
 
             if (s.is(Items.PUMPKIN)) {
@@ -870,6 +958,7 @@ public final class AfkEngine {
         }
 
         if (invInit) {
+
             int gained = Math.max(0, pumpkins - lastPumpkins)
                     + Math.max(0, carved - lastCarved);
 
@@ -884,9 +973,8 @@ public final class AfkEngine {
     }
 
     private void bump(AfkConfig cfg, Stat stat) {
-        if (!cfg.isEnabled(Feature.STATS)) {
-            return;
-        }
+
+        if (!cfg.isEnabled(Feature.STATS)) return;
 
         switch (stat) {
             case MINED -> {
@@ -911,21 +999,26 @@ public final class AfkEngine {
     }
 
     // ------------------------------------------------------------
-    // POZOSTAŁE
+    // NAPRAWA I POZOSTAŁE
     // ------------------------------------------------------------
 
     private void cleanupMaps() {
-        if (tickCounter % 200 != 0) {
-            return;
-        }
+
+        if (tickCounter % 200 != 0) return;
 
         blacklist.values().removeIf(exp -> exp < tickCounter);
         badItems.values().removeIf(exp -> exp < tickCounter);
     }
 
     private void resetState(Minecraft mc) {
+
         stopMining(mc);
         stopWalking(mc);
+
+        if (mc.player != null) {
+            AfkConfig cfg = AfkConfig.get();
+            returnCamera(mc.player, cfg);
+        }
 
         invInit = false;
         lastActPos = null;
@@ -933,33 +1026,27 @@ public final class AfkEngine {
     }
 
     public void repair(Minecraft mc) {
+
         LocalPlayer p = mc.player;
 
-        if (p == null) {
-            return;
-        }
+        if (p == null) return;
 
         if (mc.gameMode != null) {
             mc.gameMode.stopDestroyBlock();
         }
 
-        walking = true;
         resetState(mc);
 
         blacklist.clear();
         badItems.clear();
         actionCooldown = 0;
 
-        mc.options.keyUp.setDown(false);
-        mc.options.keyJump.setDown(false);
-
-        msg(p,
-                "Naprawiono stan modułu (czarna lista, ruch, kopanie).",
-                false);
+        msg(p, "Naprawiono stan modułu.", false);
 
         Inventory inv = p.getInventory();
 
         for (int i = 0; i < 9; i++) {
+
             ItemStack s = inv.getItem(i);
 
             if (!s.isEmpty()
@@ -973,7 +1060,7 @@ public final class AfkEngine {
                         + "/" + s.getMaxDamage();
 
                 if (left <= 20) {
-                    line += " (niska! napraw lub wymień)";
+                    line += " (niska!)";
                 }
 
                 msg(p, line, false);
@@ -981,16 +1068,21 @@ public final class AfkEngine {
         }
     }
 
-    public static String worldKey(Minecraft mc, ClientLevel level) {
+    public static String worldKey(
+            Minecraft mc,
+            ClientLevel level) {
+
         String world;
 
         if (mc.getSingleplayerServer() != null) {
+
             world = "sp:"
                     + mc.getSingleplayerServer()
                     .getWorldData()
                     .getLevelName();
 
         } else if (mc.getCurrentServer() != null) {
+
             world = "srv:" + mc.getCurrentServer().ip;
 
         } else {
