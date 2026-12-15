@@ -15,11 +15,11 @@ jobs:
       - name: Pobierz projekt
         uses: actions/checkout@v4
 
-      - name: Ustaw Java 21
+      - name: Ustaw Java 25
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
 
       - name: Ustaw Gradle 9.8.0
         uses: gradle/actions/setup-gradle@v4
